@@ -859,6 +859,49 @@
         }
       }
     },
+    "/api/installments/{installment_id}/prepay": {
+      "post": {
+        "tags": [
+          "Installments"
+        ],
+        "summary": "Prepay Installment",
+        "description": "A-2: paga a próxima parcela agora.\n\nA transação **gerada** de menor data depois de hoje passa para hoje (entra\nno saldo, S-1) e a parcela atual passa a ser a seguinte a ela. As ligadas à\nmão (`installment_number` nulo) nunca são movidas; parcela apagada pelo\nusuário é pulada (A-5).",
+        "operationId": "prepay_installment_api_installments__installment_id__prepay_post",
+        "parameters": [
+          {
+            "name": "installment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Installment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallmentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboard/summary": {
       "get": {
         "tags": [

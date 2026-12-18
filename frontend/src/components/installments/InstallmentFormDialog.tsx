@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarIcon, Loader2 } from "lucide-react";
+import {
+  CalendarIcon,
+  ChevronRight,
+  ChevronsRight,
+  Loader2,
+} from "lucide-react";
 
 import {
   Dialog,
@@ -43,8 +48,9 @@ import {
   type InstallmentFormInput,
   type SchedulePreviewPayload,
 } from "@/lib/installment-form";
-import type { Installment } from "@/lib/installments";
+import { canAdvance, canPrepay, type Installment } from "@/lib/installments";
 import { INSTALLMENT_QUERY_KEYS } from "./query-keys";
+import { useInstallmentActions } from "./useInstallmentActions";
 
 interface Account {
   id: number;
@@ -261,6 +267,12 @@ export function InstallmentFormDialog({
     },
   });
 
+  // Avançar e antecipar disparam na hora, sem "Salvar", e fecham o formulário.
+  const { advance, prepay } = useInstallmentActions(installment, () =>
+    onOpenChange(false),
+  );
+  const isActing = advance.isPending || prepay.isPending;
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
 
@@ -363,6 +375,58 @@ export function InstallmentFormDialog({
                 <p className="text-xs text-destructive">{errors.category_id}</p>
               )}
             </div>
+
+            {/*
+              Avançar e antecipar (A-1, A-2): ações imediatas, as mesmas do
+              cartão. Avançar só passa o número; Antecipar puxa a próxima
+              parcela para hoje e só existe com calendário.
+            */}
+            {isEditing && canAdvance(installment) && (
+              <div className="grid gap-2">
+                <Label>Parcela atual</Label>
+                <p className="text-sm tabular-nums">
+                  {installment.current_installment} de{" "}
+                  {installment.total_installments}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => advance.mutate()}
+                    disabled={isActing || mutation.isPending}
+                    className="h-11 sm:h-9"
+                  >
+                    {advance.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                    Avançar parcela
+                  </Button>
+                  {canPrepay(installment) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => prepay.mutate()}
+                      disabled={isActing || mutation.isPending}
+                      className="h-11 sm:h-9"
+                    >
+                      {prepay.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <ChevronsRight className="h-4 w-4" />
+                      )}
+                      Antecipar parcela
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Avançar só passa para a próxima parcela, sem mexer no extrato.
+                  {canPrepay(installment) &&
+                    " Antecipar puxa a próxima parcela para hoje."}
+                </p>
+              </div>
+            )}
 
             {!isEditing && (
               <>

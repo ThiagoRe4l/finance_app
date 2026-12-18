@@ -24,7 +24,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { canAdvance, installmentProgress } from "./installments.ts";
+import { canAdvance, canPrepay, installmentProgress } from "./installments.ts";
 
 // ---------------------------------------------------------------------------
 // Percentual pago
@@ -140,11 +140,25 @@ test("percentual nunca sai do intervalo 0–100", () => {
 // canAdvance — S-3/S-4 (12/11/2026), escrito antes da implementação
 // ---------------------------------------------------------------------------
 
-test("com calendário a parcela atual não se avança à mão", () => {
+test("com calendário a parcela atual também se avança, enquanto não quitou", () => {
+  /*
+   * ⚠️ Reescrito em 18/12/2026 (A-1, `docs/design-patterns.md` → "Avançar e
+   * antecipar parcela com cronograma"). Até 17/12 este teste afirmava `false`:
+   * com calendário o backend recusava o PATCH e o botão sumia. O usuário pediu
+   * o avanço nos dois modos.
+   */
   assert.equal(
     canAdvance({
       anchor_due_date: "2026-11-10",
       current_installment: 2,
+      total_installments: 10,
+    }),
+    true,
+  );
+  assert.equal(
+    canAdvance({
+      anchor_due_date: "2026-11-10",
+      current_installment: 11,
       total_installments: 10,
     }),
     false,
@@ -163,6 +177,41 @@ test("modo antigo avança enquanto não quitou", () => {
   assert.equal(
     canAdvance({
       anchor_due_date: null,
+      current_installment: 11,
+      total_installments: 10,
+    }),
+    false,
+  );
+});
+
+// ---------------------------------------------------------------------------
+// canPrepay — A-2 (18/12/2026), escrito antes da implementação
+// ---------------------------------------------------------------------------
+
+test("antecipar só existe com calendário e enquanto não quitou", () => {
+  /*
+   * Antecipar puxa a transação gerada da próxima parcela para hoje. Sem
+   * cronograma (modo antigo) não há transação nenhuma a puxar.
+   */
+  assert.equal(
+    canPrepay({
+      anchor_due_date: "2026-11-10",
+      current_installment: 2,
+      total_installments: 10,
+    }),
+    true,
+  );
+  assert.equal(
+    canPrepay({
+      anchor_due_date: null,
+      current_installment: 2,
+      total_installments: 10,
+    }),
+    false,
+  );
+  assert.equal(
+    canPrepay({
+      anchor_due_date: "2026-11-10",
       current_installment: 11,
       total_installments: 10,
     }),

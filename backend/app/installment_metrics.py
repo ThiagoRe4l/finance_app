@@ -13,7 +13,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app import models
-from app.installment_schedule import current_installment_on, remaining_from_schedule
+from app.installment_schedule import add_months, current_installment_on, remaining_from_schedule
 
 ZERO = Decimal("0.00")
 
@@ -29,6 +29,23 @@ def effective_current(installment: models.Installment, today: Optional[datetime.
         anchor_installment=installment.current_installment,
         total_installments=installment.total_installments,
     )
+
+
+def reanchor(installment: models.Installment, target: int) -> None:
+    """Faz da parcela `target` a atual, num parcelamento com calendário (A-3).
+
+    Regrava `current_installment = target` e `anchor_due_date` = vencimento de
+    `target` (a âncora antiga deslocada de `target − âncora_n` meses). O piso de
+    `current_installment_on` segura `target` até o calendário chegar ao mês
+    dela; dali ele retoma sozinho. Só avança: `target` abaixo da âncora seria
+    puxado de volta pelo calendário.
+
+    Não faz commit nem toca transação.
+    """
+    installment.anchor_due_date = add_months(
+        installment.anchor_due_date, target - installment.current_installment
+    )
+    installment.current_installment = target
 
 
 def active_installments(db: Session) -> List[models.Installment]:

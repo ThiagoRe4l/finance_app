@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | `categorias.tsx` | ✅ | ✅ | ✅ (409 em uso) | — |
 | `transacoes.tsx` | ✅ | ✅ | ✅ (estorna saldo) | busca client-side |
-| `parcelamentos.tsx` | ✅ (gera as parcelas, com pré-visualização) | ✅ (descrição e categoria; parcela atual só no modo antigo) | ✅ (apaga as parcelas geradas) | avançar parcela só no modo antigo (S-4); cartão "Saldo comprometido" (S-2) |
+| `parcelamentos.tsx` | ✅ (gera as parcelas, com pré-visualização) | ✅ (descrição e categoria; "Avançar" e "Antecipar" no formulário; campo "Parcela atual" só no modo antigo) | ✅ (apaga as parcelas geradas) | **Avançar** nos dois modos e **Antecipar** só com calendário (A-1 a A-5, 18/12/2026), no cartão e no formulário; cartão "Saldo comprometido" (S-2) |
 
 **Não sobrou botão inerte.** Os três que existiam foram **removidos**: "Filtrar" em
 Transações, "Buscar" no Dashboard e "Exportar" em Relatórios. Nenhum dos três tinha

@@ -616,3 +616,51 @@ com "saldo do fim do mês passado", enquanto os outros cartões cobrem o mês in
 **Impacto no contrato com o frontend:** `InstallmentSummary.committed_balance` (novo);
 `InstallmentResponse.current_installment` passa a ser derivado; `PATCH current_installment` → 400
 nos novos. O saldo exibido em todas as telas deixa de contar lançamentos futuros.
+
+### Avançar e antecipar parcela com cronograma (decidido em 18/12/2026)
+
+**Decidido antes da implementação**, a pedido do usuário: o botão "Avançar" só existia nos
+parcelamentos do modo antigo (S-4), e todo parcelamento criado desde 11/11/2026 tem calendário
+(S-3) — para eles o `PATCH current_installment` dava 400 e o botão sumia. Revê a linha da S-3
+que dizia "PATCH → 400" e **dá ao usuário o que o calendário não sabe**: o mês passou e a
+cobrança não evoluiu (ou a parcela já foi paga). São **duas ações distintas**, nos dois lugares
+(cartão e formulário de edição):
+
+* **A-1: Avançar** — a parcela atual passa para a seguinte. **Não mexe em nenhuma transação.**
+  Serve para "o mês passou / já paguei por fora". Vale para os dois modos.
+* **A-2: Antecipar** — paga a próxima parcela **agora**: a transação gerada mais próxima com
+  data **depois de hoje** passa para hoje (entra no saldo, S-1) e a parcela atual passa a ser a
+  seguinte a ela. Só existe com cronograma (sem cronograma não há transação a puxar).
+
+**A-3: mecanismo — re-âncora, sem coluna nova.** A parcela atual com calendário é
+`âncora_n + meses desde a âncora`, com piso em `âncora_n` (S-3). Avançar para a parcela `T`
+regrava `current_installment = T` e `anchor_due_date = add_months(âncora_antiga, T − âncora_n)`,
+isto é, o vencimento de `T`. O piso segura `T` até o calendário chegar ao mês dela; dali o
+calendário retoma sozinho. Sem migration, sem campo de deslocamento. *Descartado:* guardar um
+`offset` de parcelas (coluna nova e uma segunda fonte de verdade para a parcela atual) e
+desligar o calendário ao avançar (perde a derivação por mês, que é o que S-3 decidiu).
+
+**A-4: contrato.**
+
+| Ação | Endpoint | Regra |
+|---|---|---|
+| Avançar | `PATCH /installments/{id}` com `current_installment` | **Com calendário**, o valor pode ser o atual (no-op, o formulário que manda o objeto inteiro), **maior** que o atual até `total + 1` (re-âncora), e nunca menor (**400**, "calculada pela data": o calendário a puxaria de volta) nem acima de `total + 1` (**400**). Modo antigo: como sempre |
+| Antecipar | `POST /installments/{id}/prepay` (sem corpo) → `InstallmentResponse` | Sem cronograma → **400**. Sem parcela futura gerada → **409**. Outro dono ou inexistente → **404** |
+
+`POST /{id}/prepay` é ação dedicada, ao contrário do avanço, porque **toca transação**: não cabe
+num `PATCH` do parcelamento, que "não toca saldo — nunca tocou" (D13).
+
+**A-5: qual transação o Antecipar move.** A de **menor data depois de hoje** entre as **geradas**
+(`installment_number` preenchido); as ligadas à mão nunca são movidas. Parcela apagada pelo usuário
+é pulada (a seguinte é a movida). A parcela atual vira `max(n + 1, atual + 1)`, `n` sendo o número
+da movida; `n + 1` pode ser `total + 1` (quitado).
+
+**Divergência aceita no Avançar:** a transação da parcela "pulada" continua no extrato com a data
+original, então o *saldo comprometido* (S-2, que conta transações futuras) e o "restante" (que
+conta parcelas a partir da atual) deixam de bater até a data passar. É o que o usuário pediu:
+Avançar é só o número.
+
+**Impacto no contrato com o frontend:** `POST /installments/{id}/prepay` (novo); `PATCH
+current_installment` deixa de ser 400 para valores à frente em parcelamento com calendário. O card
+e o formulário de edição ganham "Avançar" (os dois modos) e "Antecipar" (só com calendário);
+ambos somem quando quitado.

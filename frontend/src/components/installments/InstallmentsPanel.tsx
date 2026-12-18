@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 import {
   Plus,
   CreditCard,
@@ -9,6 +8,7 @@ import {
   CheckCircle2,
   Pencil,
   ChevronRight,
+  ChevronsRight,
   Loader2,
   Trash2,
 } from "lucide-react";
@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { formatBRL } from "@/lib/money";
 import {
   canAdvance,
+  canPrepay,
   installmentProgress,
   installmentTrack,
   type Installment,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/installments";
 import { InstallmentFormDialog } from "@/components/installments/InstallmentFormDialog";
 import { DeleteInstallmentDialog } from "@/components/installments/DeleteInstallmentDialog";
+import { useInstallmentActions } from "@/components/installments/useInstallmentActions";
 
 // Coleção precisa da barra; `/summary` é rota específica e não pode ter.
 const INSTALLMENTS_ENDPOINT = "/installments";
@@ -125,7 +127,6 @@ function InstallmentCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const queryClient = useQueryClient();
   const progress = installmentProgress(
     installment.current_installment,
     installment.total_installments,
@@ -136,24 +137,13 @@ function InstallmentCard({
   );
 
   /*
-   * Avançar parcela é ação própria, fora do formulário: é a mais frequente da
-   * tela (uma por mês, por parcelamento) e a única que **nunca** dá 409 —
+   * Avançar e antecipar são ações próprias, fora do formulário: avançar é a
+   * mais frequente da tela (uma por mês, por parcelamento) e nunca dá 409 —
    * `current_installment` não está na lista travada pela D15. Abrir um
    * formulário de 7 campos para mudar um número seria atrito desproporcional.
+   * O mesmo par existe no formulário de edição, pelo mesmo hook.
    */
-  const advance = useMutation({
-    mutationFn: () =>
-      api.patch(`/installments/${installment.id}`, {
-        current_installment: installment.current_installment + 1,
-      }),
-    onSuccess: () => {
-      for (const key of [["installments"], ["dashboard"], ["reports"]]) {
-        queryClient.invalidateQueries({ queryKey: key });
-      }
-      toast.success(`${installment.title}: parcela avançada.`);
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const { advance, prepay } = useInstallmentActions(installment);
 
   return (
     <div
@@ -227,17 +217,16 @@ function InstallmentCard({
               <Trash2 className="h-4 w-4" />
             </button>
             {/*
-              Só no modo antigo e enquanto não quitou (S-4): com calendário
-              (S-3) a parcela atual muda sozinha com o mês, e o backend recusa
-              o PATCH. Quitado não oferece avançar (D13 aceitaria, sem sentido).
+              Avançar vale nos dois modos enquanto não quitou (A-1); Antecipar
+              só com calendário (A-2), onde há transação a puxar para hoje.
             */}
             {canAdvance(installment) && (
               <button
                 type="button"
                 onClick={() => advance.mutate()}
-                disabled={advance.isPending}
+                disabled={advance.isPending || prepay.isPending}
                 aria-label={`Avançar parcela de ${installment.title}`}
-                title="Avançar parcela"
+                title="Avançar parcela, sem mexer no extrato"
                 className="flex items-center gap-1 h-11 lg:h-8 px-3 rounded-md border border-border text-xs hover:bg-secondary transition-colors disabled:opacity-60"
               >
                 {advance.isPending ? (
@@ -246,6 +235,23 @@ function InstallmentCard({
                   <ChevronRight className="h-3.5 w-3.5" />
                 )}
                 Avançar
+              </button>
+            )}
+            {canPrepay(installment) && (
+              <button
+                type="button"
+                onClick={() => prepay.mutate()}
+                disabled={advance.isPending || prepay.isPending}
+                aria-label={`Antecipar parcela de ${installment.title}`}
+                title="Antecipar: puxa a próxima parcela para hoje"
+                className="flex items-center gap-1 h-11 lg:h-8 px-3 rounded-md border border-border text-xs hover:bg-secondary transition-colors disabled:opacity-60"
+              >
+                {prepay.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ChevronsRight className="h-3.5 w-3.5" />
+                )}
+                Antecipar
               </button>
             )}
           </div>

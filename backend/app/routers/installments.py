@@ -190,18 +190,31 @@ def update_installment(
 
     data = payload.model_dump(exclude_unset=True)
 
-    # S-3: com âncora, a parcela atual vem do calendário. Reenviar o valor que
-    # a API mostrou passa (formulário que manda o objeto inteiro); mudar é 400.
+    # S-3 + A-1: com âncora, a parcela atual vem do calendário. Reenviar o valor
+    # que a API mostrou passa (formulário que manda o objeto inteiro); à frente
+    # re-ancora (Avançar); voltar é 400, porque o calendário puxaria de volta.
     if installment.anchor_due_date is not None and "current_installment" in data:
-        if data["current_installment"] != installment_metrics.effective_current(installment):
+        target = data.pop("current_installment")
+        current = installment_metrics.effective_current(installment)
+        paid_off = installment.total_installments + 1
+        if target < current:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     "A parcela atual deste parcelamento é calculada pela data "
-                    "de vencimento e não pode ser alterada."
+                    "de vencimento e só pode avançar, não voltar."
                 ),
             )
-        del data["current_installment"]
+        if target > paid_off:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"A parcela atual não pode passar de {paid_off} "
+                    f"(quitado, com {installment.total_installments} parcelas)."
+                ),
+            )
+        if target > current:
+            installment_metrics.reanchor(installment, target)
 
     if "category_id" in data:
         category = db.query(models.Category).filter(
@@ -253,6 +266,54 @@ def update_installment(
     db.commit()
     db.refresh(installment)
 
+    return _to_response(installment)
+
+
+@router.post("/{installment_id}/prepay", response_model=schemas.InstallmentResponse)
+def prepay_installment(installment_id: int, db: Session = Depends(owned_db)):
+    """A-2: paga a próxima parcela agora.
+
+    A transação **gerada** de menor data depois de hoje passa para hoje (entra
+    no saldo, S-1) e a parcela atual passa a ser a seguinte a ela. As ligadas à
+    mão (`installment_number` nulo) nunca são movidas; parcela apagada pelo
+    usuário é pulada (A-5).
+    """
+    installment = db.query(models.Installment).filter(
+        models.Installment.id == installment_id
+    ).first()
+    if not installment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Parcelamento não encontrado."
+        )
+    if installment.anchor_due_date is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este parcelamento não tem cronograma: use Avançar.",
+        )
+
+    today = datetime.date.today()
+    parcel = db.query(models.Transaction).filter(
+        models.Transaction.installment_id == installment_id,
+        models.Transaction.installment_number.isnot(None),
+        models.Transaction.date > today,
+    ).order_by(models.Transaction.date, models.Transaction.installment_number).first()
+    if parcel is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Não há parcela futura para antecipar.",
+        )
+
+    current = installment_metrics.effective_current(installment, today)
+    target = min(
+        max(parcel.installment_number + 1, current + 1),
+        installment.total_installments + 1,
+    )
+    parcel.date = today
+    installment_metrics.reanchor(installment, target)
+
+    db.commit()
+    db.refresh(installment)
     return _to_response(installment)
 
 

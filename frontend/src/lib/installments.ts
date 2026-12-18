@@ -74,20 +74,27 @@ export function installmentProgress(
   };
 }
 
+type Progressable = Pick<
+  Installment,
+  "anchor_due_date" | "current_installment" | "total_installments"
+>;
+
 /**
- * "Avançar parcela" só existe no modo antigo (S-4): com calendário (S-3) a
- * parcela atual muda sozinha com o mês, e o backend recusa o PATCH (400).
+ * "Avançar parcela" (A-1): só passa o número para a seguinte, sem mexer no
+ * extrato. Existe nos dois modos enquanto não quitou — com calendário (S-3) o
+ * backend re-ancora o parcelamento na parcela seguinte.
  */
-export function canAdvance(
-  installment: Pick<
-    Installment,
-    "anchor_due_date" | "current_installment" | "total_installments"
-  >,
-): boolean {
-  return (
-    installment.anchor_due_date === null &&
-    installment.current_installment <= installment.total_installments
-  );
+export function canAdvance(installment: Progressable): boolean {
+  return installment.current_installment <= installment.total_installments;
+}
+
+/**
+ * "Antecipar parcela" (A-2): puxa para hoje a transação gerada da próxima
+ * parcela. Só com calendário (sem cronograma não há transação) e enquanto não
+ * quitou.
+ */
+export function canPrepay(installment: Progressable): boolean {
+  return installment.anchor_due_date !== null && canAdvance(installment);
 }
 
 export type TrackState = "paid" | "current" | "due";

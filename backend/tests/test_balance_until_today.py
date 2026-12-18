@@ -138,9 +138,15 @@ def test_monthly_committed_counts_only_installments_due_this_month_or_later(clie
     assert money(summary["monthly_committed_amount"]) == Decimal("100.00")
 
 
-def test_patch_current_installment_is_rejected_when_it_comes_from_the_calendar(client, default_account, default_category):
-    inst = create(client, default_account, default_category["id"])
-    response = client.patch(f"/api/installments/{inst['id']}", json={"current_installment": 3})
+def test_patch_current_installment_cannot_go_back_when_it_comes_from_the_calendar(client, default_account, default_category):
+    """⚠️ **Reescrito em 18/12/2026** (A-4, `docs/design-patterns.md` → "Avançar e
+    antecipar parcela com cronograma"). Até 17/12 este teste mandava o valor
+    **à frente** (1 → 3) e esperava 400; avançar passou a ser permitido, e o
+    que continua recusado é **voltar**: o calendário puxaria o número de volta.
+    O avanço tem testes próprios em `test_installment_advance.py`."""
+    inst = create(client, default_account, default_category["id"],
+                  current_installment=3, current_due_date=TODAY.isoformat())
+    response = client.patch(f"/api/installments/{inst['id']}", json={"current_installment": 2})
     assert response.status_code == 400
     assert "calculada pela data" in response.json()["detail"]
 
