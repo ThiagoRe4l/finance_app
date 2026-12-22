@@ -10,6 +10,7 @@ from typing import List
 from app.tenancy import owned_db
 from app import models, schemas
 from app.routers.categories import _aggregated_rows, _to_response
+from app.routers.transactions import newest_first
 from app.periods import month_bounds, shift_month
 from app import period_aggregates as agg
 from app import installment_metrics, subscription_metrics
@@ -84,7 +85,7 @@ def get_dashboard_summary(
     ).filter(
         models.Transaction.date >= chosen.start,
         models.Transaction.date < chosen.end,
-    ).order_by(models.Transaction.date.desc(), models.Transaction.id.desc()).limit(7).all()
+    ).order_by(*newest_first()).limit(7).all()
 
     # 5. Distribuição de categorias no período, com a assinatura projetada.
     projected_by_category = {}

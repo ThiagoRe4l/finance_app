@@ -1,15 +1,30 @@
+import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 
 from app.tenancy import owned_db, owner_id
 from app import models, schemas
 from app import period_aggregates as agg
+from app.installment_schedule import add_months
 
 router = APIRouter(
     prefix="/transactions",
     tags=["Transactions"]
 )
+
+
+def newest_first():
+    """Ordem de toda lista de transações: `date` desc; no mesmo dia, o dia da
+    compra desc (CR-2: a fatura inteira tem a mesma `date`); depois `id` desc."""
+    return (
+        models.Transaction.date.desc(),
+        func.coalesce(models.Transaction.purchase_date, models.Transaction.date).desc(),
+        models.Transaction.id.desc(),
+    )
+
 
 @router.post("", response_model=schemas.TransactionResponse, status_code=status.HTTP_201_CREATED)
 def create_transaction(transaction: schemas.TransactionCreate, db: Session = Depends(owned_db)):
@@ -60,6 +75,7 @@ def create_transaction(transaction: schemas.TransactionCreate, db: Session = Dep
         type=transaction.type,
         amount=transaction.amount,
         date=transaction.date,
+        purchase_date=transaction.purchase_date,
         category_id=transaction.category_id,
         is_fixed=transaction.is_fixed,
         account_id=transaction.account_id,
@@ -81,7 +97,7 @@ def list_transactions(
     ),
     db: Session = Depends(owned_db),
 ):
-    """Transações do dono, **da mais nova para a mais antiga** (`date` desc, `id` desc).
+    """Transações do dono, **da mais nova para a mais antiga** (`newest_first`).
 
     Com `period` (`docs/periodos.md`, PER-8) devolve só o período, com a mesma
     gramática do Dashboard; valor inválido é 422. Sem `period` devolve tudo, como
@@ -98,7 +114,32 @@ def list_transactions(
             models.Transaction.date >= chosen.start,
             models.Transaction.date < chosen.end,
         )
-    return query.order_by(models.Transaction.date.desc(), models.Transaction.id.desc()).all()
+    return query.order_by(*newest_first()).all()
+
+
+@router.get("/credit-due-date", response_model=schemas.CreditDueDate)
+def suggest_credit_due_date(
+    purchase_date: Optional[datetime.date] = Query(None, description="Dia da compra. Ausente = hoje."),
+    db: Session = Depends(owned_db),
+):
+    """CR-3: o mês seguinte ao da compra, no dia da fatura do último crédito
+    cadastrado; sem nenhum, no mesmo dia da compra. É sugestão, não regra."""
+    purchase = purchase_date or datetime.date.today()
+    if not 1900 <= purchase.year <= 2200:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Data fora do intervalo aceito (1900 a 2200).",
+        )
+    last_due = db.query(models.Transaction.date).filter(
+        models.Transaction.purchase_date.isnot(None)
+    ).order_by(models.Transaction.id.desc()).limit(1).scalar()
+
+    # `add_months` limita o dia ao fim do mês a partir da âncora, que por isso
+    # tem que ter o dia certo: um mês de 31 dias antes do mês da compra serve
+    # para qualquer dia (dezembro do ano anterior).
+    day = (last_due or purchase).day
+    anchor = datetime.date(purchase.year - 1, 12, day)
+    return schemas.CreditDueDate(due_date=add_months(anchor, purchase.month + 1))
 
 
 @router.patch("/{transaction_id}", response_model=schemas.TransactionResponse)
@@ -141,6 +182,20 @@ def update_transaction(
             ),
         )
 
+    # A data da parcela gerada e da cobrança de assinatura é do cronograma delas
+    # (CR-2): virar crédito daria duas donas para a mesma data.
+    if data.get("purchase_date") is not None:
+        owner_of_the_date = (
+            "Parcela gerada" if transaction.installment_number is not None
+            else "Cobrança de assinatura" if transaction.subscription_id is not None
+            else None
+        )
+        if owner_of_the_date:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{owner_of_the_date} não pode virar crédito: a data dela vem do cronograma.",
+            )
+
     # --- 1. Validações. Nada de saldo antes daqui. ---
     if "category_id" in data:
         category = db.query(models.Category).filter(
@@ -181,6 +236,15 @@ def update_transaction(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uma transação não pode ser fixa e parcelada ao mesmo tempo."
+        )
+
+    # CR-2: mesma natureza da B8 — vale sobre o estado mesclado, por isso 400.
+    merged_purchase_date = data.get("purchase_date", transaction.purchase_date)
+    merged_date = data.get("date", transaction.date)
+    if merged_purchase_date is not None and merged_date is not None and merged_purchase_date > merged_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=schemas.PURCHASE_AFTER_DUE,
         )
 
     # --- 2. Aplica os campos ---

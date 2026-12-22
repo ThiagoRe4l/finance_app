@@ -48,6 +48,12 @@ transação. O código atual ignora a coluna, então aplicar antes é seguro.
 10/01"). 3. **Importação:** compra comum entra como crédito, e reimportar a mesma fatura oferece
 "Passar para crédito" nas que já estão como débito. Decisão de contrato própria antes da etapa.
 
+✅ **Etapa 1 implementada em 22/12/2026**, com os 19 testes aprovados antes: migration
+`c4e8b2d7f135`, `newest_first()` em `routers/transactions.py` (a ordem da lista e dos recentes, uma
+fonte só) e a rota da CR-3. ⚠️ Ainda **não publicada**: falta aplicar a migration no Neon.
+Até a etapa 3, a deduplicação da importação compara por `date` e não reconhece uma compra que já
+virou crédito; por isso as três etapas são publicadas juntas.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 

@@ -195,7 +195,7 @@
           "Transactions"
         ],
         "summary": "List Transactions",
-        "description": "Transações do dono, **da mais nova para a mais antiga** (`date` desc, `id` desc).\n\nCom `period` (`docs/periodos.md`, PER-8) devolve só o período, com a mesma\ngramática do Dashboard; valor inválido é 422. Sem `period` devolve tudo, como\nantes — a tela de Transações é quem manda o período.",
+        "description": "Transações do dono, **da mais nova para a mais antiga** (`newest_first`).\n\nCom `period` (`docs/periodos.md`, PER-8) devolve só o período, com a mesma\ngramática do Dashboard; valor inválido é 422. Sem `period` devolve tudo, como\nantes — a tela de Transações é quem manda o período.",
         "operationId": "list_transactions_api_transactions_get",
         "parameters": [
           {
@@ -228,6 +228,59 @@
                     "$ref": "#/components/schemas/TransactionResponse"
                   },
                   "title": "Response List Transactions Api Transactions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions/credit-due-date": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Suggest Credit Due Date",
+        "description": "CR-3: o mês seguinte ao da compra, no dia da fatura do último crédito\ncadastrado; sem nenhum, no mesmo dia da compra. É sugestão, não regra.",
+        "operationId": "suggest_credit_due_date_api_transactions_credit_due_date_get",
+        "parameters": [
+          {
+            "name": "purchase_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia da compra. Ausente = hoje.",
+              "title": "Purchase Date"
+            },
+            "description": "Dia da compra. Ausente = hoje."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDueDate"
                 }
               }
             }
@@ -1857,6 +1910,21 @@
         "title": "CategoryUpdate",
         "description": "Payload parcial do `PATCH /categories/{id}`.\n\n`extra=\"forbid\"` pelo mesmo motivo de `TransactionUpdate`: campo\ndesconhecido tem que falhar barulhento, não ser descartado."
       },
+      "CreditDueDate": {
+        "properties": {
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Due Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "due_date"
+        ],
+        "title": "CreditDueDate",
+        "description": "Vencimento sugerido para uma compra no crédito (CR-3)."
+      },
       "DashboardSummary": {
         "properties": {
           "total_balance": {
@@ -3478,7 +3546,20 @@
             "type": "string",
             "format": "date",
             "title": "Date",
-            "description": "Data da transação"
+            "description": "Dia em que o dinheiro sai ou entra; no crédito, o vencimento da fatura"
+          },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date",
+            "description": "Dia da compra no crédito (CR-1); nulo = débito"
           },
           "category_id": {
             "type": "integer",
@@ -3543,6 +3624,18 @@
             "type": "string",
             "format": "date",
             "title": "Date"
+          },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date"
           },
           "category": {
             "$ref": "#/components/schemas/CategoryRef"
@@ -3677,6 +3770,19 @@
             ],
             "title": "Date"
           },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date",
+            "description": "Dia da compra no crédito; null volta para débito, sem mexer em `date` (CR-2)"
+          },
           "category_id": {
             "anyOf": [
               {
@@ -3715,7 +3821,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "TransactionUpdate",
-        "description": "Payload parcial do `PATCH /transactions/{id}`.\n\nTodo campo é opcional: o que não vier no corpo não é tocado. O router lê\n`model_dump(exclude_unset=True)` para distinguir \"não enviado\" de \"enviado\ncomo null\" — a diferença importa em `installment_id`, onde `null` é um\npedido explícito de desvínculo.\n\n`account_id` **não existe aqui de propósito** (decisão A3). Com\n`extra=\"forbid\"` a tentativa vira 422; sem ele, o Pydantic descartaria o\ncampo em silêncio e a resposta 200 faria o cliente acreditar que a\ntransação mudou de conta.\n\nA regra `is_fixed` × `installment_id` **não** está neste schema — ver\n`update_transaction` no router. Num payload parcial ela depende do estado\nmesclado com a linha do banco, que o schema não enxerga."
+        "description": "Payload parcial do `PATCH /transactions/{id}`.\n\nTodo campo é opcional: o que não vier no corpo não é tocado. O router lê\n`model_dump(exclude_unset=True)` para distinguir \"não enviado\" de \"enviado\ncomo null\" — a diferença importa em `installment_id`, onde `null` é um\npedido explícito de desvínculo.\n\n`account_id` **não existe aqui de propósito** (decisão A3). Com\n`extra=\"forbid\"` a tentativa vira 422; sem ele, o Pydantic descartaria o\ncampo em silêncio e a resposta 200 faria o cliente acreditar que a\ntransação mudou de conta.\n\nAs regras `is_fixed` × `installment_id` e compra × vencimento **não** estão neste schema — ver\n`update_transaction` no router. Num payload parcial elas dependem do estado\nmesclado com a linha do banco, que o schema não enxerga."
       },
       "ValidationError": {
         "properties": {

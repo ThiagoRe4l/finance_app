@@ -129,7 +129,11 @@ class Transaction(Base):
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     type: Mapped[str] = mapped_column(String(10), nullable=False)  # 'ENTRADA' ou 'SAÍDA'
     amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    # O dia em que o dinheiro sai (ou entra). É por ela que tudo soma (CR-1,
+    # `docs/credito.md`); no crédito é o vencimento da fatura.
     date: Mapped[date] = mapped_column(Date, nullable=False)
+    # O dia da compra no crédito; nulo = débito.
+    purchase_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     category_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     is_fixed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     account_id: Mapped[int] = mapped_column(Integer, nullable=False)

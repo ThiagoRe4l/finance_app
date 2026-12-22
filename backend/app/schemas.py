@@ -40,11 +40,27 @@ class CategoryRef(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+def _check_calendar_year(value: datetime.date) -> datetime.date:
+    """O cronograma soma até 120 meses: perto do ano 1 ou do 9999 o calendário
+    estourava como 500. Uma regra só para o cadastro e para a importação."""
+    if not 1900 <= value.year <= 2200:
+        raise ValueError("Data fora do intervalo aceito (1900 a 2200).")
+    return value
+
+
+PURCHASE_AFTER_DUE = "A data da compra não pode ser depois do vencimento da fatura."
+
+
 class TransactionCreate(BaseModel):
     title: str = Field(..., max_length=150, description="Título/descrição da transação")
     type: str = Field(..., description="Tipo de transação: 'ENTRADA' ou 'SAÍDA'")
     amount: Decimal = Field(..., gt=0, description="Valor da transação")
-    date: datetime.date = Field(..., description="Data da transação")
+    date: datetime.date = Field(
+        ..., description="Dia em que o dinheiro sai ou entra; no crédito, o vencimento da fatura"
+    )
+    purchase_date: Optional[datetime.date] = Field(
+        None, description="Dia da compra no crédito (CR-1); nulo = débito"
+    )
     category_id: int = Field(..., description="ID da categoria cadastrada")
     is_fixed: bool = Field(False, description="Indica se é uma despesa fixa/recorrente")
     account_id: int = Field(..., description="ID da conta bancária relacionada")
@@ -63,6 +79,18 @@ class TransactionCreate(BaseModel):
             raise ValueError("Uma transação não pode ser fixa e parcelada ao mesmo tempo.")
         return self
 
+    @field_validator("purchase_date")
+    @classmethod
+    def check_purchase_date_range(cls, v: Optional[datetime.date]) -> Optional[datetime.date]:
+        return v if v is None else _check_calendar_year(v)
+
+    @model_validator(mode='after')
+    def check_purchase_before_due(self):
+        if self.purchase_date is not None and self.purchase_date > self.date:
+            raise ValueError(PURCHASE_AFTER_DUE)
+        return self
+
+
 class TransactionUpdate(BaseModel):
     """Payload parcial do `PATCH /transactions/{id}`.
 
@@ -76,8 +104,8 @@ class TransactionUpdate(BaseModel):
     campo em silêncio e a resposta 200 faria o cliente acreditar que a
     transação mudou de conta.
 
-    A regra `is_fixed` × `installment_id` **não** está neste schema — ver
-    `update_transaction` no router. Num payload parcial ela depende do estado
+    As regras `is_fixed` × `installment_id` e compra × vencimento **não** estão neste schema — ver
+    `update_transaction` no router. Num payload parcial elas dependem do estado
     mesclado com a linha do banco, que o schema não enxerga.
     """
     model_config = ConfigDict(extra="forbid")
@@ -86,6 +114,9 @@ class TransactionUpdate(BaseModel):
     type: Optional[str] = Field(None, description="'ENTRADA' ou 'SAÍDA'")
     amount: Optional[Decimal] = Field(None, gt=0)
     date: Optional[datetime.date] = None
+    purchase_date: Optional[datetime.date] = Field(
+        None, description="Dia da compra no crédito; null volta para débito, sem mexer em `date` (CR-2)"
+    )
     category_id: Optional[int] = None
     is_fixed: Optional[bool] = None
     installment_id: Optional[int] = Field(
@@ -99,6 +130,16 @@ class TransactionUpdate(BaseModel):
             return v.upper()
         return v
 
+    @field_validator("purchase_date")
+    @classmethod
+    def check_purchase_date_range(cls, v: Optional[datetime.date]) -> Optional[datetime.date]:
+        return v if v is None else _check_calendar_year(v)
+
+
+class CreditDueDate(BaseModel):
+    """Vencimento sugerido para uma compra no crédito (CR-3)."""
+    due_date: datetime.date
+
 
 class TransactionResponse(BaseModel):
     id: int
@@ -106,6 +147,8 @@ class TransactionResponse(BaseModel):
     type: str
     amount: Decimal
     date: datetime.date
+    # Preenchido = crédito; `date` é então o vencimento da fatura (CR-1).
+    purchase_date: Optional[datetime.date] = None
     category: CategoryRef
     is_fixed: bool
     account_id: int
@@ -186,14 +229,6 @@ class CategoryResponse(CategoryBase):
 #: Maior valor de `Numeric(12, 2)` (`models.MONEY`): passar disso estoura a
 #: coluna no Postgres, como 500 (revisão de segurança, 12/11/2026).
 MAX_MONEY = Decimal("9999999999.99")
-
-
-def _check_calendar_year(value: datetime.date) -> datetime.date:
-    """O cronograma soma até 120 meses: perto do ano 1 ou do 9999 o calendário
-    estourava como 500. Uma regra só para o cadastro e para a importação."""
-    if not 1900 <= value.year <= 2200:
-        raise ValueError("Data fora do intervalo aceito (1900 a 2200).")
-    return value
 
 
 class InstallmentScheduleInput(BaseModel):
