@@ -104,6 +104,26 @@ fatura do primeiro. Não conferida num aparelho.
 com a fatura real do Nubank (fora do repositório, banco local): lançada como débito e reimportada,
 as 32 compras passaram para crédito, e as 11 parcelas não mudaram.
 
+### CR-6: a lista mostra a compra no mês da compra, marcada (decidido em 22/12/2026, antes da implementação)
+
+**Por quê.** Publicado o crédito, o usuário converteu a fatura e as compras de dezembro sumiram da
+tela, que abre no mês corrente e filtrava só pelo vencimento. Pedido: elas aparecem, com a marcação
+de crédito, e o débito com a de débito.
+
+* **`GET /transactions?period=`** devolve a transação quando **a compra ou o vencimento** cai no
+  período: a compra de 22/12 com fatura em 10/01 aparece em dezembro **e** em janeiro.
+* **Só a lista muda.** Saldo, Dashboard, Relatórios e orçamento seguem somando por `date` (CR-1): em
+  dezembro a compra aparece, mas o gasto conta em janeiro. A linha diz "Compra 22/12 · fatura 10/01".
+* **Dia e ordem da lista:** o dia da compra (`coalesce(purchase_date, date)`), depois `date`, depois
+  `id`. Substitui, **na lista**, a ordem da CR-2; os recentes do Dashboard continuam nela, porque são
+  o recorte do que soma no período.
+* **Etiqueta "Crédito" ou "Débito"** ao lado do tipo, na lista e nos recentes. Sem etiqueta na entrada
+  comum, na parcela gerada, na assinatura e na despesa compartilhada: o app não sabe como foram pagas,
+  e "Débito" ali poderia ser falso.
+* *Descartado:* mostrar só em dezembro (a fatura de janeiro ficaria sem as compras dela) e somar em
+  dezembro (desfaria a CR-1).
+* Sem migration.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 

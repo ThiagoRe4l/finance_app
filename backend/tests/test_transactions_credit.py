@@ -89,8 +89,8 @@ def test_credit_counts_in_the_due_month_everywhere(client, ids):
         assert money(category["spent"]) == Decimal(expected)
         report = client.get("/api/reports/overview", params=params).json()
         assert money(report["total_expenses"]) == Decimal(expected)
-        listed = client.get("/api/transactions", params=params).json()
-        assert len(listed) == (1 if expected != "0.00" else 0)
+        # A lista mostra nos dois meses (CR-6); só a soma é do vencimento.
+        assert len(client.get("/api/transactions", params=params).json()) == 1
 
 
 def test_same_invoice_is_listed_by_purchase_day_newest_first(client, ids):
@@ -103,6 +103,23 @@ def test_same_invoice_is_listed_by_purchase_day_newest_first(client, ids):
     assert [t["purchase_date"] for t in listed] == expected
     recent = client.get("/api/dashboard/summary", params=params).json()["recent_transactions"]
     assert [t["purchase_date"] for t in recent] == expected
+
+
+def test_list_is_ordered_by_the_purchase_day(client, ids):
+    """CR-6, escrito antes: a compra fica no dia dela, não no do vencimento."""
+    yesterday = TODAY - datetime.timedelta(days=1)
+    credit(client, *ids, purchase=yesterday, title="Crédito de ontem")
+    post(client, *ids, date=str(TODAY), title="Débito de hoje")
+    titles = [t["title"] for t in client.get("/api/transactions").json()]
+    assert titles == ["Débito de hoje", "Crédito de ontem"]
+
+
+def test_list_leaves_out_credit_of_other_months(client, ids):
+    """✅ CR-6: nem a compra nem o vencimento no mês, fora da lista."""
+    credit(client, *ids, purchase="2026-03-20", due="2026-04-10")
+    for month, count in (("2026-02", 0), ("2026-04", 1), ("2026-05", 0)):
+        listed = client.get("/api/transactions", params={"period": month}).json()
+        assert len(listed) == count, month
 
 
 # --- PATCH ------------------------------------------------------------------------
