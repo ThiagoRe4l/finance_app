@@ -183,3 +183,62 @@ opcionais `installment_id`/`installment_number` (vincular) e `create_installment
   que cabe na coluna estourava `Numeric(12,2)` no Postgres, como 500.
 * **Fica registrado, sem correção:** uma página de PDF que expande demais dentro do
   `extract_text` antes do teto de texto (bomba de descompressão; anterior à Fase 2).
+
+### Fase 3 — todo arquivo de fatura, não só PDF (decidido em 22/12/2026)
+
+**Decidido antes da implementação.** O usuário baixou a fatura do Nubank em CSV e ela não
+entrava: o campo e a API só aceitam PDF (415). Ele pediu que qualquer arquivo de fatura
+baixado do banco seja aceito, e forneceu um CSV real como exemplo. ⚠️ O arquivo real **não** está no
+repositório: os testes usam lançamentos inventados com o mesmo formato.
+
+**D-Import-9: o formato sai do conteúdo, não da extensão nem do `Content-Type`.** A mesma rota
+`preview` passa a ler:
+
+| Formato | Como se reconhece | Leitor |
+|---|---|---|
+| PDF | começa com `%PDF` | o atual, sem mudança |
+| CSV (e TXT com colunas) | texto com cabeçalho de data, descrição e valor | `csv` da biblioteca padrão; `,`, `;` ou tab; UTF-8 (com ou sem BOM) ou Windows-1252 |
+| OFX / QFX | `OFXHEADER` ou `<OFX>` | regex sobre `<STMTTRN>`; SGML (1.x) e XML (2.x) |
+| XLSX | ZIP com `xl/workbook.xml` | `openpyxl` 3.1.5 |
+| XLS | cabeçalho OLE2 | `xlrd` 2.0.2 |
+| "XLS" que é HTML ou CSV | `<table` ou o caso do CSV | `html.parser` da biblioteca padrão, ou o de CSV |
+| TXT sem colunas | texto em que alguma linha casa | o leitor de linhas do PDF (D-Import-3) |
+
+* **`Content-Type`:** a tela manda `application/octet-stream` para tudo; `application/pdf`
+  continua valendo; o resto é 415. `text/plain` fica fora de propósito: dispensa o *preflight* do
+  CORS. Arquivo não reconhecido → **422** dizendo os formatos aceitos. PDF ou planilha **com
+  senha** → 422 dizendo para salvar sem senha.
+* **Limites:** 4 MB (igual); 5.000 linhas por planilha ou CSV; XLSX que descompactado passa de
+  50 MB → 422 (bomba de descompressão).
+* **Dependências novas de produção:** `openpyxl` (traz `et_xmlfile`) e `xlrd`, puras Python,
+  importadas só quando o formato pede. *Descartados:* `pandas` (pesado para a função serverless),
+  `ofxparse` (sem release desde 2021, traz `lxml`), QIF e ZIP (sem indício de banco que os use em
+  fatura) e fatura em imagem (OCR segue fora, D-Import-2).
+
+**D-Import-10: tabela lida pelos nomes das colunas**, não por banco. O cabeçalho é a primeira
+linha com uma coluna de data, uma de descrição e uma de valor (sem acento e sem caixa); pode vir
+depois de linhas de resumo e se repetir por cartão. Com valor em US$ e em R$, vale a de R$.
+Coluna `Parcela` ("3/10") entra no fim da descrição, para cair na regra da parcela; "Única" não.
+* **Valor:** `1.234,56`, `1234.56`, `- 1.234,56`, `R$ -10,00`, `10,00-`. O último separador
+  seguido de 1 ou 2 dígitos é o decimal.
+* **Sinal:** uns bancos escrevem a compra positiva (Nubank em CSV), outros negativa (OFX). Linha de
+  pagamento da fatura é sempre crédito, então o sinal dela decide; sem ela, o sinal da maioria é
+  o da compra. Empate: compra positiva na tabela, negativa no OFX. Vale para tabela e OFX, não
+  para PDF.
+* **Data:** o ano do arquivo vale; sem ano, D-Import-3. Parcela continua indo para o vencimento
+  (D-Import-5).
+
+**D-Import-11: vencimento pelo nome do arquivo.** O Nubank nomeia `Nubank_AAAA-MM-DD.csv` com o
+vencimento. A tela preenche o campo com uma data `AAAA-MM-DD` válida do nome; o usuário pode
+trocar. Sem data no nome, o campo fica como está.
+
+**D-Import-12: o campo de arquivo não filtra por tipo** (sem `accept`): celular costuma não
+conhecer o tipo do `.ofx` e o deixaria cinza. Quem valida é o servidor.
+
+⚠️ **O que é verificado:** só o CSV do Nubank tem amostra real. Os formatos dos outros bancos
+não têm documentação pública de colunas (busca de 22/12/2026; do C6 só se confirmou que há
+PDF, CSV e XLSX), por isso o leitor segue os nomes das colunas. Banco que falhar = teste novo com a
+linha anonimizada, como na Fase 2.
+
+**Impacto no contrato:** o `preview` aceita `application/octet-stream` e a resposta ganha
+`format` (`pdf`, `csv`, `ofx`, `xlsx`, `xls`, `html`, `txt`). `confirm` não muda. Sem migration.
