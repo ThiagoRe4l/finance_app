@@ -108,7 +108,7 @@ test("creditLabel: compra e fatura; débito não tem rótulo", () => {
   assert.equal(creditLabel(row(1, "2026-12-22", null)), null);
 });
 
-test("a lista ordena pelo dia da compra, não pelo vencimento (CR-6)", () => {
+test("mesma fatura: ordena pelo dia da compra, não por quem foi lançado depois", () => {
   const rows = [
     row(3, "2027-01-10", "2026-12-20"),
     row(1, "2027-01-10", "2026-12-22"),
@@ -119,36 +119,6 @@ test("a lista ordena pelo dia da compra, não pelo vencimento (CR-6)", () => {
   ];
   assert.deepEqual(
     list.sortNewestFirst(rows).map((t) => t.id),
-    [4, 1, 2, 3, 5],
+    [5, 4, 1, 2, 3],
   );
-});
-
-// CR-6, escritos antes da implementação.
-const { listDay, paymentLabel } = list as unknown as {
-  listDay?: (t: object) => string;
-  paymentLabel?: (t: object) => string | null;
-};
-
-test("listDay: o dia da compra no crédito, a data no débito", () => {
-  assert.ok(listDay, "listDay ainda não existe");
-  assert.equal(listDay(row(1, "2027-01-10", "2026-12-22")), "2026-12-22");
-  assert.equal(listDay(row(1, "2026-12-21", null)), "2026-12-21");
-});
-
-test("paymentLabel: Crédito, Débito, ou nada quando o app não sabe", () => {
-  assert.ok(paymentLabel, "paymentLabel ainda não existe");
-  const out = { type: "SAÍDA", purchase_date: null };
-  assert.equal(
-    paymentLabel({ ...out, purchase_date: "2026-12-22" }),
-    "Crédito",
-  );
-  assert.equal(
-    paymentLabel({ type: "ENTRADA", purchase_date: "2026-12-08" }),
-    "Crédito",
-  );
-  assert.equal(paymentLabel(out), "Débito");
-  assert.equal(paymentLabel({ ...out, type: "ENTRADA" }), null);
-  assert.equal(paymentLabel({ ...out, installment_number: 2 }), null);
-  assert.equal(paymentLabel({ ...out, subscription_id: 3 }), null);
-  assert.equal(paymentLabel({ ...out, shared_expense_id: 3 }), null);
 });

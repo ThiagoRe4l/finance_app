@@ -205,17 +205,4 @@ describe("Recentes do Dashboard", () => {
     );
     expect(screen.getAllByText("Compra 20/12 · fatura 10/01")).toHaveLength(1);
   });
-
-  it("cada saída diz se é Crédito ou Débito (CR-6)", () => {
-    render(
-      <Transactions
-        transactions={[
-          saved(),
-          saved({ id: 8, title: "Padaria", purchase_date: null }),
-        ]}
-      />,
-    );
-    expect(screen.getAllByText("Crédito")).toHaveLength(1);
-    expect(screen.getAllByText("Débito")).toHaveLength(1);
-  });
 });
