@@ -19,6 +19,7 @@ isso, `pytest` e `docker compose up` passariam a exigir `.env`.
 
 import os
 import pathlib
+from dataclasses import dataclass, field
 from typing import Any, Mapping, MutableMapping, Optional
 
 # Arquivo de ambiente do desenvolvimento local.
@@ -353,3 +354,33 @@ def resolve_google_client_id(env: Mapping[str, str] = os.environ) -> str:
     comparação.
     """
     return _value(env, "GOOGLE_CLIENT_ID") or ""
+
+
+# ---------------------------------------------------------------------------
+# Notificações (N-4, docs/pwa-notificacoes.md)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class PushConfig:
+    public_key: str
+    # Fora do `repr`: a config não pode levar a chave para um log.
+    private_key: str = field(repr=False)
+    subject: str
+
+
+def resolve_push_config(env: Mapping[str, str] = os.environ) -> Optional[PushConfig]:
+    """As três variáveis `VAPID_*`, ou `None` se faltar qualquer uma.
+
+    Ausência não é erro: a API sobe e a tela mostra "não configurado".
+    """
+    public_key = _value(env, "VAPID_PUBLIC_KEY")
+    private_key = _value(env, "VAPID_PRIVATE_KEY")
+    subject = _value(env, "VAPID_SUBJECT")
+    if not (public_key and private_key and subject):
+        return None
+    return PushConfig(public_key=public_key, private_key=private_key, subject=subject)
+
+
+def resolve_cron_secret(env: Mapping[str, str] = os.environ) -> Optional[str]:
+    """Segredo que a Vercel manda no cron. `None` = ninguém entra (fail closed)."""
+    return _value(env, "CRON_SECRET")

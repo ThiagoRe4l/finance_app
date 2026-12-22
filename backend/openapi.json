@@ -85,6 +85,58 @@
         }
       }
     },
+    "/api/cron/notifications": {
+      "get": {
+        "tags": [
+          "Cron"
+        ],
+        "summary": "Send Notifications",
+        "operationId": "send_notifications_api_cron_notifications_get",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Simulação: conta o que sairia nesta data, sem enviar nem gravar",
+              "title": "Date"
+            },
+            "description": "Simulação: conta o que sairia nesta data, sem enviar nem gravar"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CronNotificationsResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts": {
       "get": {
         "tags": [
@@ -1610,6 +1662,176 @@
         }
       }
     },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Get Notifications",
+        "operationId": "get_notifications_api_notifications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Update Notifications",
+        "operationId": "update_notifications_api_notifications_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/devices": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Register Device",
+        "operationId": "register_device_api_notifications_devices_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/devices/remove": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Remove Device",
+        "operationId": "remove_device_api_notifications_devices_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/devices/test": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Test Device",
+        "description": "Manda uma mensagem de teste. Não conta como o aviso do dia.",
+        "operationId": "test_device_api_notifications_devices_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "summary": "Read Root",
@@ -1924,6 +2146,44 @@
         ],
         "title": "CreditDueDate",
         "description": "Vencimento sugerido para uma compra no crédito (CR-3)."
+      },
+      "CronNotificationsResult": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "Já tinham recebido o aviso do dia"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed",
+            "description": "Inscrição morta, apagada"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Erro temporário; o dia foi liberado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "sent",
+          "skipped",
+          "removed",
+          "failed"
+        ],
+        "title": "CronNotificationsResult",
+        "description": "Contagem de aparelhos. Sem e-mail nem endpoint."
       },
       "DashboardSummary": {
         "properties": {
@@ -3064,6 +3324,87 @@
         ],
         "title": "MonthlyFlow"
       },
+      "NotificationSettings": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "description": "Se o servidor tem as chaves VAPID"
+          },
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key",
+            "description": "Nula se não configurado"
+          },
+          "month_end": {
+            "type": "boolean",
+            "title": "Month End"
+          },
+          "closing_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Day",
+            "description": "Nulo = sem aviso de fechamento"
+          },
+          "devices": {
+            "type": "integer",
+            "title": "Devices",
+            "description": "Quantos aparelhos da pessoa estão inscritos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configured",
+          "month_end",
+          "devices"
+        ],
+        "title": "NotificationSettings"
+      },
+      "NotificationSettingsUpdate": {
+        "properties": {
+          "month_end": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month End"
+          },
+          "closing_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Day"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "NotificationSettingsUpdate",
+        "description": "`PATCH`: `closing_day: null` desliga; `month_end` não aceita nulo."
+      },
       "Participant": {
         "properties": {
           "email": {
@@ -3125,6 +3466,59 @@
           "current_month"
         ],
         "title": "PeriodRange"
+      },
+      "PushDeviceCreate": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Endpoint"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushKeys"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "title": "PushDeviceCreate",
+        "description": "O `PushSubscription.toJSON()` do browser. **Sem** `extra=\"forbid\"`: ele traz\n`expirationTime`, e o que mais o browser vier a incluir."
+      },
+      "PushDeviceRef": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Endpoint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint"
+        ],
+        "title": "PushDeviceRef"
+      },
+      "PushKeys": {
+        "properties": {
+          "p256dh": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "P256Dh"
+          },
+          "auth": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Auth"
+          }
+        },
+        "type": "object",
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushKeys"
       },
       "ReportSummary": {
         "properties": {

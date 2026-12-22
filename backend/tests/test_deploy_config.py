@@ -159,3 +159,28 @@ def test_the_dev_container_image_matches_the_pinned_version():
 
     assert images, "nenhuma imagem python: encontrada no docker-compose.yml"
     assert set(images) == {_pinned_python_version()}
+
+
+# ---------------------------------------------------------------------------
+# 3. Cron das notificações (N-1, docs/pwa-notificacoes.md)
+# ---------------------------------------------------------------------------
+
+def test_backend_vercel_config_carries_only_the_cron():
+    """🔴 Só `crons`. `rewrites` ali já derrubou toda rota do backend, e qualquer
+    outra chave é decisão a registrar antes."""
+    config = json.loads((BACKEND_DIR / "vercel.json").read_text(encoding="utf-8"))
+
+    assert config == {
+        "crons": [{"path": "/api/cron/notifications", "schedule": "0 22 * * *"}]
+    }
+
+
+def test_the_cron_path_is_a_real_get_route():
+    """A Vercel não valida o caminho: um erro de digitação daria 404 todo dia, em
+    silêncio."""
+    from tests.test_auth_routes import _effective_routes
+
+    config = json.loads((BACKEND_DIR / "vercel.json").read_text(encoding="utf-8"))
+    gets = {r.path for r in _effective_routes() if "GET" in (getattr(r, "methods", None) or ())}
+
+    assert {cron["path"] for cron in config["crons"]} <= gets

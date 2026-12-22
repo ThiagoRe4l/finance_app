@@ -147,6 +147,83 @@ com os dois arquivos depois de navegar logado; aviso de versão sem recarregar s
 
 ### Parte B — backend
 
+**Implementada em 22/12/2026.** Testes antes, em commit próprio. Nada foi aplicado em produção.
+
+| Onde | O quê |
+|---|---|
+| `app/notification_rules.py` | regra pura: que mensagem sai num dia, e o "hoje" em UTC-3 |
+| `app/push_devices.py` | inscrever/trocar de dono, reservar e liberar o dia, apagar |
+| `app/push_sender.py` | envio com `pywebpush`, timeout de 5 s, sem seguir redirect |
+| `app/routers/notifications.py`, `app/routers/cron.py` | rotas do N-3 |
+| `d9f3a6b1c842` | migration: duas tabelas novas, nenhuma linha existente muda |
+| `backend/vercel.json` | só `crons` |
+
+**Isolamento.** As duas tabelas entram no filtro automático (D-Tenant-3). Dois pontos fora do comum:
+
+* **Troca de dono do aparelho.** O filtro só age em `SELECT`, então `push_devices.py` usa um `UPDATE`
+  por `endpoint` que muda o dono sem ler nada da pessoa anterior. O que autoriza é conhecer o
+  `endpoint`, endereço secreto do aparelho. É o único arquivo com `UPDATE`/`DELETE` em massa, e um
+  teste trava isso. Na troca, o dia reservado é liberado; na reinscrição da mesma pessoa, é mantido.
+* **Cron.** Entra no escopo de cada pessoa com `acting_as`, uma por vez. `cron.py` virou o segundo
+  arquivo autorizado no teste que limita esse uso. Fora do escopo só `users` é lida.
+
+**O que o contrato não dizia e ficou decidido** (nenhum campo, rota ou código do N-3 mudou):
+
+* As contagens do cron são de **aparelhos**. `skipped` = já tinha recebido o aviso do dia; pessoa fora
+  da allowlist ou sem aviso no dia não é contada.
+* Cron de verdade sem chaves VAPID = **503**, para a configuração faltando não parecer um dia sem
+  avisos. A simulação funciona sem elas.
+* `keys` com formato impossível = 422 (falharia em todo envio, para sempre). Campo a mais no corpo do
+  aparelho é ignorado: o browser manda `expirationTime`.
+* A regra do host do `endpoint` vale também em `remove` e `test`.
+* O serviço de push guarda o lembrete por 24 h para aparelho sem rede; por isso o texto não diz "hoje".
+* Qualquer recusa que não seja 404/410 (inclusive 400/403, típicos de chave trocada) conta como
+  temporária: o aparelho fica, e tenta de novo no próximo aviso. ⚠️ **Trocar as chaves VAPID invalida
+  todas as inscrições**: cada pessoa precisa desativar e ativar de novo.
+
+**Verificado:** suíte completa em SQLite (também em 31/12, 01/01 e 29/02) e em Postgres 16; Alembic
+sobe, desce, sobe e `check` limpo nos dois. Com chaves geradas na hora e o POST interceptado, a
+mensagem foi decifrada com a chave do aparelho e a assinatura VAPID conferida. No Postgres, 40 rodadas
+de 8 inscrições e 8 reservas simultâneas: sempre uma linha e uma reserva só. **Não verificado:** entrega
+num aparelho real e o disparo do cron pela Vercel.
+
+#### Passo a passo: chaves e segredo na Vercel
+
+1. **Gerar.** No Git Bash, em `backend/`, com o venv ativo:
+
+```bash
+python - <<'PY'
+import base64, secrets
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+key = ec.generate_private_key(ec.SECP256R1())
+print("VAPID_PUBLIC_KEY=" + b64(key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)))
+print("VAPID_PRIVATE_KEY=" + b64(key.private_numbers().private_value.to_bytes(32, "big")))
+print("CRON_SECRET=" + secrets.token_urlsafe(48))
+PY
+```
+
+2. **Cadastrar.** Na Vercel, projeto do **backend** (não o do frontend) → *Settings → Environment
+   Variables*, ambiente **Production**: as três linhas acima, uma variável cada, só o que vem depois do
+   `=`, mais `VAPID_SUBJECT` = `mailto:` seguido do seu e-mail (o `mailto:` é obrigatório). Marque
+   `VAPID_PRIVATE_KEY` e `CRON_SECRET` como *Sensitive*. Não cole esses valores em chat nem em arquivo do
+   projeto.
+3. **Migration antes do deploy:** `alembic upgrade head` em produção, pelo
+   `docs/runbook-migracao-producao.md`. O código atual ignora as tabelas novas.
+4. **Publicar.** Variável nova só vale em deploy novo: se ela entrou depois, *Redeploy*.
+5. **Conferir:** em *Settings → Cron Jobs* aparece `/api/cron/notifications`. A simulação não envia nada
+   e pede o segredo sem mostrá-lo:
+
+```bash
+read -rs CRON_SECRET   # cole e Enter
+curl -s -H "Authorization: Bearer $CRON_SECRET" \
+  "https://<domínio do backend>/api/cron/notifications?date=2026-12-31"
+```
+
+   Esperado: `{"date":"2026-12-31","sent":N,...}`, com N = aparelhos inscritos. `Não autorizado.` = o
+   segredo não bate ou o deploy é anterior a ele.
+
 ### Parte C — tela
 
 **Decidido em 22/12/2026, antes da implementação**, no que a N-5 deixava em aberto. Sem mudança no

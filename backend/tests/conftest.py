@@ -204,6 +204,11 @@ def _auth_environment(monkeypatch):
     # vem de `TEST_DATABASE_URL`.
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
 
+    # Notificações (N-4): sem chave por padrão. Uma chave real num `.env.local`
+    # não pode mudar o resultado da suíte nem chegar perto de um envio.
+    for name in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CRON_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+
 
 def _unprovisioned_owner(
     email: str = Depends(current_user),
@@ -344,6 +349,57 @@ def fake_google_fixture(monkeypatch):
         # os dois caminhos — fica explícito para quem vier depois.
 
     return _install
+
+
+@pytest.fixture(name="open_session")
+def open_session_fixture(session):
+    """Abre sessões independentes no banco da suíte. Fixture, e não import de
+    `TestingSessionLocal`: o pytest carrega este arquivo com outro nome, e
+    `tests.conftest` teria um segundo banco em memória, vazio."""
+    return TestingSessionLocal
+
+
+@pytest.fixture(name="push_env")
+def push_env_fixture(monkeypatch):
+    """Servidor "configurado" (N-4). Os valores são texto qualquer: nenhum teste
+    que use esta fixture envia de verdade."""
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", "chave-publica-de-teste")
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "chave-privada-de-teste")
+    monkeypatch.setenv("VAPID_SUBJECT", "mailto:teste@example.com")
+    monkeypatch.setenv("CRON_SECRET", "segredo-do-cron-de-teste")
+
+
+@pytest.fixture(name="fake_push")
+def fake_push_fixture(monkeypatch, push_env):
+    """Troca o envio (`push_sender.send`) por um registro em memória.
+
+    `outcomes[endpoint]` define a falha: `"gone"` (404/410), `"failed"` (erro
+    temporário) ou uma exceção qualquer, para o erro que ninguém previu.
+    """
+    from app import push_sender
+
+    class FakePush:
+        def __init__(self):
+            self.sent = []
+            self.outcomes = {}
+
+        def send(self, *, endpoint, p256dh, auth, message, config, ttl):
+            outcome = self.outcomes.get(endpoint)
+            if outcome == "gone":
+                raise push_sender.PushGone()
+            if outcome == "failed":
+                raise push_sender.PushFailed()
+            if isinstance(outcome, Exception):
+                raise outcome
+            self.sent.append((endpoint, message))
+
+        @property
+        def endpoints(self):
+            return [endpoint for endpoint, _ in self.sent]
+
+    fake = FakePush()
+    monkeypatch.setattr(push_sender, "send", fake.send)
+    return fake
 
 
 @pytest.fixture(name="fk_session")

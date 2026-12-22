@@ -25,6 +25,10 @@ apontar para o pooler para fazerem sentido.
 enxergar uma origem só (D-Vercel-3). O default permissivo do `settings.py`
 segue existindo para o desenvolvimento local.
 
+Notificações (opcionais: sem elas a API sobe e responde "não configurado"):
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` e `CRON_SECRET`. Como gerar
+e cadastrar: `docs/pwa-notificacoes.md` → "Parte B".
+
 ## Ordem do primeiro deploy
 
 1. Criar o banco no Neon e copiar a connection string **do pooler**.
@@ -38,7 +42,11 @@ segue existindo para o desenvolvimento local.
 5. Preencher o `destination` do rewrite em `frontend/vercel.json` e deployar o
    frontend.
 
-## ⚠️ Não há `vercel.json` neste projeto, e isso é deliberado
+## ⚠️ O `vercel.json` deste projeto tem só `crons`, e isso é deliberado
+
+Até 22/12/2026 o arquivo não existia. Ele entrou só para o disparo diário das
+notificações (`/api/cron/notifications`, 22h UTC; `docs/pwa-notificacoes.md`), e um
+teste reprova qualquer outra chave. O cron só roda no deploy de **produção**.
 
 A Vercel detecta o FastAPI nativamente ("backend framework project" no log de
 build) e roteia todas as rotas para o app ASGI. Qualquer `rewrites` aqui

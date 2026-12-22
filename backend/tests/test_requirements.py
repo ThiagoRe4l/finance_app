@@ -61,3 +61,11 @@ def test_every_requirement_is_pinned(filename):
     """
     for line in _requirement_lines(filename):
         assert "==" in line, f"{filename}: '{line}' não está pinado"
+
+
+def test_push_dependencies_are_in_production():
+    """N-4. `http-ece`, `multidict` e `urllib3` vêm com o `pywebpush` e são
+    fixadas porque o pip escolheria versões com menos de duas semanas."""
+    installed = {_package_name(line) for line in _requirement_lines("requirements.txt")}
+
+    assert {"pywebpush", "http-ece", "multidict", "urllib3"} <= installed
