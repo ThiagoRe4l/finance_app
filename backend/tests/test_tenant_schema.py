@@ -607,3 +607,24 @@ def test_anchor_migration_backfills_scheduled_installments_and_leaves_legacy_alo
         rows = {r.id: r.anchor_due_date for r in db.execute(text("SELECT id, anchor_due_date FROM installments"))}
     assert str(rows[2]) == "2026-03-15"
     assert rows[1] is None
+
+
+def test_credit_migration_leaves_existing_transactions_as_debit(migration_engine):
+    """`docs/credito.md` (CR-1): coluna nula, nenhuma linha muda. Escrito antes."""
+    _alembic(migration_engine, "upgrade", INITIAL_REVISION)
+    _populate_initial_schema(migration_engine)
+    _alembic(migration_engine, "upgrade", "a8d3f5c1b9e7", owner_email="dono@example.com")
+    with migration_engine.connect() as db:
+        before = db.execute(text("SELECT id, title, amount, date FROM transactions ORDER BY id")).all()
+    assert before
+
+    _alembic(migration_engine, "upgrade", "head")
+
+    assert "purchase_date" in {c["name"] for c in inspect(migration_engine).get_columns("transactions")}
+    with migration_engine.connect() as db:
+        after = db.execute(text("SELECT id, title, amount, date FROM transactions ORDER BY id")).all()
+        filled = db.execute(
+            text("SELECT count(*) FROM transactions WHERE purchase_date IS NOT NULL")
+        ).scalar()
+    assert after == before
+    assert filled == 0

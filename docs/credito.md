@@ -1,0 +1,54 @@
+## 💳 Débito ou crédito na transação
+
+**Decidido em 22/12/2026, antes da implementação**, com o plano aprovado pelo usuário. Problema: a
+compra no cartão sai da conta só no vencimento da fatura, mas o app a contava no dia da compra.
+
+### CR-1: `date` é o dia em que o dinheiro sai; `purchase_date` guarda o dia da compra
+
+`transactions` ganha **`purchase_date`** (date, nula). Nula = débito, como tudo o que já existe.
+Preenchida = crédito, e `date` é o vencimento da fatura. As parcelas geradas já tinham `date` no
+vencimento (P-2), então a regra fica uma só.
+* Saldo, Dashboard, Relatórios, orçamento de categoria e `?period=` continuam somando por `date`:
+  **nenhuma agregação muda**.
+* *Descartado:* manter `date` como o dia da compra e criar a coluna do vencimento. Toda consulta por
+  data teria que escolher entre as duas, e uma esquecida faria duas telas divergirem.
+* *Descartado:* coluna `payment_method`. Seria derivável de `purchase_date` e poderia contradizê-la.
+* **Custo aceito pelo usuário:** compra de dezembro consome o orçamento de janeiro.
+
+### CR-2: contrato da API
+
+* `POST /transactions` aceita `purchase_date` opcional, em saída e em entrada (estorno na fatura).
+  Compra depois do vencimento, ou fora de 1900–2200 → **422**. No mesmo dia vale.
+* `PATCH` aceita `purchase_date`; `null` volta para débito. A regra das datas vale sobre o estado
+  **mesclado** e dá **400** (B8). Voltar para débito **não** mexe em `date`: quem chama manda as
+  duas, senão o gasto continuaria no vencimento.
+* **Parcela gerada e cobrança de assinatura → 409** ao receber `purchase_date`: a data delas é do
+  cronograma. Despesa compartilhada já é 409 (D-Shared-6).
+* `TransactionResponse` ganha `purchase_date`.
+* **Ordem da lista** (e dos recentes do Dashboard): `date` desc; no mesmo dia, o dia da compra
+  desc; depois `id` desc. Sem isso, a fatura inteira sairia na ordem em que foi lançada.
+
+### CR-3: vencimento sugerido vem do backend
+
+`GET /transactions/credit-due-date?purchase_date=` (padrão: hoje) → `{"due_date"}`: o mês seguinte ao
+da compra, no dia da fatura do **último crédito cadastrado** pelo dono; sem nenhum, no mesmo dia da
+compra. Dia que não existe no mês vira o último dele (`add_months`). É sugestão: compra depois do
+fechamento cai um mês adiante, e o usuário troca. *Descartado por ora:* cadastro de cartão com dia de
+fechamento.
+
+### Migration e publicação
+
+Uma revisão depois de `a8d3f5c1b9e7`: só a coluna nula, sem tocar linha. 🔴 **Aplicar no Neon antes de
+publicar** (`docs/runbook-migracao-producao.md`): o código novo lê a coluna em toda consulta de
+transação. O código atual ignora a coluna, então aplicar antes é seguro.
+
+### Etapas
+
+1. **Banco e API** (esta). 2. **Formulário e lista** (Débito | Crédito; "Compra 22/12 · fatura
+10/01"). 3. **Importação:** compra comum entra como crédito, e reimportar a mesma fatura oferece
+"Passar para crédito" nas que já estão como débito. Decisão de contrato própria antes da etapa.
+
+**Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
+despesa compartilhada e em assinatura.
+
+---
