@@ -29,6 +29,8 @@ from app.routers import (
     imports,
     subscriptions,
     periods,
+    notifications,
+    cron,
 )
 
 class NormalizeTrailingSlash:
@@ -92,6 +94,7 @@ DATA_ROUTERS = (
     imports.router,
     subscriptions.router,
     periods.router,
+    notifications.router,
 )
 
 
@@ -146,6 +149,10 @@ def create_app(local: bool) -> FastAPI:
     # Autenticação primeiro, sem a dependency global: quem não tem sessão
     # precisa conseguir criar uma.
     app.include_router(auth.router, prefix="/api")
+
+    # Fora de `DATA_ROUTERS`: quem chama é o agendador da Vercel, sem cookie. O
+    # próprio router exige o `CRON_SECRET` (N-3).
+    app.include_router(cron.router, prefix="/api")
 
     for router in DATA_ROUTERS:
         app.include_router(router, prefix="/api", dependencies=[Depends(current_user)])

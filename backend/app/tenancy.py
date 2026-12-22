@@ -41,6 +41,8 @@ OWNED_MODELS = (
     models.Category,
     models.Installment,
     models.Investment,
+    models.NotificationPreferences,
+    models.PushSubscription,
     models.Subscription,
     models.Transaction,
 )
@@ -172,7 +174,8 @@ def acting_as(db: Session, user_id: int) -> Iterator[None]:
     consulta. Seria uma brecha de "ver tudo", e o risco desta série inteira é
     justamente uma consulta que esqueceu de filtrar.
 
-    🔴 Só o router da despesa compartilhada usa — travado por
+    🔴 Só o router da despesa compartilhada e o cron das notificações, que
+    percorre todas as pessoas uma a uma, usam — travado por
     `test_switching_the_owner_scope_is_confined_to_the_shared_expense_router`.
     """
     previous = db.info.get(OWNER_KEY)

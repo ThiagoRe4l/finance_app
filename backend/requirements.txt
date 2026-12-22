@@ -40,3 +40,15 @@ pypdf==6.21.4
 # `openpyxl` não lê.
 openpyxl==3.1.5
 xlrd==2.0.2
+
+# Notificações por Web Push (docs/pwa-notificacoes.md → N-4). Cifra e assina a
+# mensagem; importado só na hora de enviar (`app/push_sender.py`), porque traz
+# `requests` e `aiohttp`, que pesariam no cold start.
+#
+# As três seguintes são dependências **indiretas** dele. Estão aqui porque, em
+# 22/12/2026, o pip escolheria versões publicadas havia menos de duas semanas
+# (http-ece 1.2.3, multidict 7.3.0 e urllib3 2.8.1).
+pywebpush==2.5.0
+http-ece==1.2.1
+multidict==7.2.1
+urllib3==2.8.0

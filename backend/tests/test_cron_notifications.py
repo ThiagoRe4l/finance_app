@@ -9,7 +9,6 @@ import json
 import pytest
 
 from app import models
-from tests.conftest import TestingSessionLocal
 from tests.push_fixture import device_body, endpoint_for
 
 ANA, BIA = "ana@example.com", "bia@example.com"
@@ -49,8 +48,8 @@ def _register(client, *endpoints):
         assert response.status_code == 201, response.text
 
 
-def _days():
-    with TestingSessionLocal() as db:
+def _days(open_session):
+    with open_session() as db:
         return {d.endpoint: d.last_sent_on for d in db.query(models.PushSubscription)}
 
 
@@ -120,12 +119,12 @@ def test_month_end_reaches_every_device_of_the_person(client_as, run, fake_push)
     assert sorted(fake_push.endpoints) == sorted([PHONE, TABLET])
 
 
-def test_an_ordinary_day_sends_nothing(client_as, run, fake_push, today):
+def test_an_ordinary_day_sends_nothing(client_as, run, fake_push, today, open_session):
     _register(client_as(ANA), PHONE)
     today(datetime.date(2026, 12, 30))
 
     assert run() == _result(date="2026-12-30")
-    assert _days() == {PHONE: None}
+    assert _days(open_session) == {PHONE: None}
 
 
 def test_each_person_gets_only_what_they_asked_for(client_as, run, fake_push, today):
@@ -173,7 +172,7 @@ def test_no_amount_nor_title_of_any_entry_in_the_text(client_as, run, fake_push)
     assert "SENTINELA" not in text and "777777" not in text and "R$" not in text
 
 
-def test_someone_out_of_the_allowlist_receives_nothing(client_as, run, fake_push):
+def test_someone_out_of_the_allowlist_receives_nothing(client_as, run, fake_push, open_session):
     """🔴 A pessoa saiu do app; o aparelho dela continua inscrito."""
     _register(client_as(ANA), PHONE)
     _register(client_as(BIA), BIA_PHONE)
@@ -181,7 +180,7 @@ def test_someone_out_of_the_allowlist_receives_nothing(client_as, run, fake_push
 
     assert run() == _result(sent=1)
     assert fake_push.endpoints == [BIA_PHONE]
-    assert _days()[PHONE] is None
+    assert _days(open_session)[PHONE] is None
 
 
 def test_the_answer_carries_no_email_nor_endpoint(client_as, anon_client, fake_push):
@@ -225,7 +224,7 @@ def test_the_day_is_reserved_before_sending(client_as, run, fake_push, monkeypat
     assert len(fake_push.sent) == 1
 
 
-def test_the_reservation_is_a_single_conditional_update(client_as, session):
+def test_the_reservation_is_a_single_conditional_update(client_as, session, open_session):
     """Os dois disparos leram o aparelho livre antes de qualquer um reservar."""
     from app import push_devices
     from tests.conftest import owner_id_of
@@ -235,12 +234,12 @@ def test_the_reservation_is_a_single_conditional_update(client_as, session):
     device_id = session.query(models.PushSubscription.id).scalar()
     session.rollback()
 
-    with TestingSessionLocal() as one, TestingSessionLocal() as two:
+    with open_session() as one, open_session() as two:
         assert push_devices.reserve_day(one, owner, device_id, DECEMBER_31) is True
         assert push_devices.reserve_day(two, owner, device_id, DECEMBER_31) is False
 
 
-def test_a_reservation_does_not_reach_a_device_that_changed_owner(client_as, session):
+def test_a_reservation_does_not_reach_a_device_that_changed_owner(client_as, session, open_session):
     """🔴 O aparelho passou para outra conta entre a leitura e o envio: a pessoa
     nova não pode receber o aviso da anterior."""
     from app import push_devices
@@ -252,12 +251,12 @@ def test_a_reservation_does_not_reach_a_device_that_changed_owner(client_as, ses
     session.rollback()
     _register(client_as(BIA), PHONE)
 
-    with TestingSessionLocal() as db:
+    with open_session() as db:
         assert push_devices.reserve_day(db, ana_id, device_id, DECEMBER_31) is False
         push_devices.release_day(db, ana_id, device_id, DECEMBER_31, None)
         push_devices.delete_device(db, ana_id, device_id)
 
-    assert _days() == {PHONE: None}
+    assert _days(open_session) == {PHONE: None}
 
 
 def test_the_next_reminder_goes_out(client_as, run, fake_push, today):
@@ -272,15 +271,15 @@ def test_the_next_reminder_goes_out(client_as, run, fake_push, today):
 # Falhas
 # ---------------------------------------------------------------------------
 
-def test_a_dead_subscription_is_deleted(client_as, run, fake_push):
+def test_a_dead_subscription_is_deleted(client_as, run, fake_push, open_session):
     _register(client_as(ANA), PHONE)
     fake_push.outcomes[PHONE] = "gone"
 
     assert run() == _result(removed=1)
-    assert _days() == {}
+    assert _days(open_session) == {}
 
 
-def test_a_temporary_error_gives_the_day_back(client_as, run, fake_push, today):
+def test_a_temporary_error_gives_the_day_back(client_as, run, fake_push, today, open_session):
     """Volta ao valor **anterior**, não a nulo, e o segundo disparo tenta de novo."""
     _register(client_as(ANA), PHONE)
     today(datetime.date(2026, 11, 30))
@@ -289,7 +288,7 @@ def test_a_temporary_error_gives_the_day_back(client_as, run, fake_push, today):
     fake_push.outcomes[PHONE] = "failed"
 
     assert run() == _result(failed=1)
-    assert _days() == {PHONE: datetime.date(2026, 11, 30)}
+    assert _days(open_session) == {PHONE: datetime.date(2026, 11, 30)}
 
     fake_push.outcomes.clear()
     assert run() == _result(sent=1)
@@ -307,20 +306,20 @@ def test_one_broken_device_does_not_stop_the_others(client_as, run, fake_push, o
     assert sorted(fake_push.endpoints) == sorted([TABLET, BIA_PHONE])
 
 
-def test_without_keys_the_real_run_is_503(client_as, anon_client, fake_push, monkeypatch):
+def test_without_keys_the_real_run_is_503(client_as, anon_client, fake_push, monkeypatch, open_session):
     """Responder 200 com zeros esconderia a configuração faltando."""
     _register(client_as(ANA), PHONE)
     monkeypatch.delenv("VAPID_PRIVATE_KEY")
 
     assert anon_client.get(CRON, headers=SECRET).status_code == 503
-    assert _days() == {PHONE: None}
+    assert _days(open_session) == {PHONE: None}
 
 
 # ---------------------------------------------------------------------------
 # Simulação
 # ---------------------------------------------------------------------------
 
-def test_the_simulation_counts_without_sending_nor_writing(client_as, run, fake_push, today):
+def test_the_simulation_counts_without_sending_nor_writing(client_as, run, fake_push, today, open_session):
     ana = client_as(ANA)
     _register(ana, PHONE, TABLET)
     ana.patch("/api/notifications", json={"closing_day": 5})
@@ -329,7 +328,7 @@ def test_the_simulation_counts_without_sending_nor_writing(client_as, run, fake_
     assert run(date="2027-01-05") == _result(sent=2, date="2027-01-05")
     assert run(date="2027-01-06") == _result(date="2027-01-06")
     assert fake_push.sent == []
-    assert _days() == {PHONE: None, TABLET: None}
+    assert _days(open_session) == {PHONE: None, TABLET: None}
 
 
 def test_the_simulation_of_a_day_already_sent_counts_as_skipped(client_as, run, fake_push):

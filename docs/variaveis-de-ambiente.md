@@ -19,6 +19,10 @@ primeiro consumidor real.
 | `CORS_ALLOW_ORIGINS` | `backend/app/main.py` | backend | runtime | `*` |
 | `PORT` | injetada pelo Railway | ambos | runtime | `8000` / `5173` |
 | `VITE_API_BASE_URL` | `frontend/src/lib/api.ts` | frontend | **build** | `http://localhost:8000/api` |
+| `VAPID_PUBLIC_KEY` | `backend/app/settings.py` | backend | runtime | nenhum: notificações "não configuradas" |
+| `VAPID_PRIVATE_KEY` 🔴 segredo | `backend/app/settings.py` | backend | runtime | nenhum: idem |
+| `VAPID_SUBJECT` (`mailto:…`) | `backend/app/settings.py` | backend | runtime | nenhum: idem |
+| `CRON_SECRET` 🔴 segredo | `backend/app/settings.py` | backend | runtime | nenhum: o cron responde 401 |
 
 **Toda variável tem default igual ao valor de hoje.** Não é conveniência: sem isso,
 `pytest` e `docker compose up` passariam a exigir `.env` para funcionar, e a regra "suíte

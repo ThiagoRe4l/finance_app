@@ -351,6 +351,14 @@ def fake_google_fixture(monkeypatch):
     return _install
 
 
+@pytest.fixture(name="open_session")
+def open_session_fixture(session):
+    """Abre sessões independentes no banco da suíte. Fixture, e não import de
+    `TestingSessionLocal`: o pytest carrega este arquivo com outro nome, e
+    `tests.conftest` teria um segundo banco em memória, vazio."""
+    return TestingSessionLocal
+
+
 @pytest.fixture(name="push_env")
 def push_env_fixture(monkeypatch):
     """Servidor "configurado" (N-4). Os valores são texto qualquer: nenhum teste

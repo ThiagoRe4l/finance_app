@@ -1,9 +1,11 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import List, Optional
 from decimal import Decimal
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -381,6 +383,60 @@ class SharedExpenseParticipant(Base):
     )
 
     user: Mapped["User"] = relationship("User")
+
+
+class NotificationPreferences(Base):
+    """O que cada pessoa quer receber (N-2, `docs/pwa-notificacoes.md`).
+
+    Sem linha valem os padrões. `CASCADE`, e não o `RESTRICT` das tabelas
+    financeiras: aqui não há dado a preservar.
+    """
+
+    __tablename__ = "notification_preferences"
+    __table_args__ = (
+        UniqueConstraint("owner_id", name="uq_notification_preferences_owner_id"),
+        CheckConstraint(
+            "closing_day BETWEEN 1 AND 31", name="ck_notification_preferences_closing_day"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "users.id", ondelete="CASCADE", name="fk_notification_preferences_owner_id_users"
+        ),
+        nullable=False,
+    )
+    month_end: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Dia do fechamento da fatura; nulo = sem aviso.
+    closing_day: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+
+class PushSubscription(Base):
+    """Um aparelho inscrito (N-2). `endpoint` é único **global**: o aparelho que
+    entra com outra conta troca de dono, em vez de receber os avisos das duas."""
+
+    __tablename__ = "push_subscriptions"
+    __table_args__ = (UniqueConstraint("endpoint", name="uq_push_subscriptions_endpoint"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_push_subscriptions_owner_id_users"),
+        nullable=False,
+        index=True,
+    )
+    # 2048 cabe no índice único do Postgres, que aceita até ~2700 bytes por linha.
+    endpoint: Mapped[str] = mapped_column(String(2048), nullable=False)
+    p256dh: Mapped[str] = mapped_column(String(100), nullable=False)
+    auth: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # O dia do último aviso, reservado **antes** do envio (`push_devices.reserve_day`).
+    last_sent_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<PushSubscription {self.id}>"
 
 
 class InvestmentHistory(Base):

@@ -1,7 +1,17 @@
-from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
+import base64
 import datetime
+import re
 from decimal import Decimal
-from typing import List, Optional
+from typing import Annotated, List, Optional
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 class AccountBase(BaseModel):
     name: str = Field(..., max_length=100, description="Nome da conta bancária")
@@ -766,3 +776,96 @@ class SubscriptionSummary(BaseModel):
 
 class SubscriptionSyncResult(BaseModel):
     created: int
+
+
+# ---------------------------------------------------------------------------
+# Notificações (N-3, docs/pwa-notificacoes.md)
+# ---------------------------------------------------------------------------
+
+# 🔴 O servidor faz POST no `endpoint`, então só entram os serviços de push
+# conhecidos. O host é restrito a letras, dígitos, ponto e hífen: sem usuário,
+# porta ou barra invertida, onde dois parsers de URL leriam hosts diferentes.
+_PUSH_ENDPOINT_RE = re.compile(r"https://([A-Za-z0-9.-]+)/[!-~]+")
+_PUSH_HOSTS = ("fcm.googleapis.com",)
+_PUSH_HOST_SUFFIXES = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+def _check_push_endpoint(value: str) -> str:
+    match = _PUSH_ENDPOINT_RE.fullmatch(value)
+    host = match.group(1).lower() if match else ""
+    if host not in _PUSH_HOSTS and not host.endswith(_PUSH_HOST_SUFFIXES):
+        raise ValueError("Endereço de notificação desconhecido.")
+    return value
+
+
+def _check_push_key(value: str, length: int, prefix: bytes = b"") -> str:
+    try:
+        raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+    except ValueError:
+        raw = b""
+    if len(raw) != length or not raw.startswith(prefix):
+        raise ValueError("Chave do navegador inválida.")
+    return value
+
+
+PushEndpoint = Annotated[str, Field(max_length=2048), AfterValidator(_check_push_endpoint)]
+
+
+class NotificationSettings(BaseModel):
+    configured: bool = Field(..., description="Se o servidor tem as chaves VAPID")
+    public_key: Optional[str] = Field(None, description="Nula se não configurado")
+    month_end: bool
+    closing_day: Optional[int] = Field(None, description="Nulo = sem aviso de fechamento")
+    devices: int = Field(..., description="Quantos aparelhos da pessoa estão inscritos")
+
+
+class NotificationSettingsUpdate(BaseModel):
+    """`PATCH`: `closing_day: null` desliga; `month_end` não aceita nulo."""
+    model_config = ConfigDict(extra="forbid")
+
+    month_end: Optional[bool] = None
+    closing_day: Optional[int] = Field(None, ge=1, le=31)
+
+    @model_validator(mode="after")
+    def check_no_explicit_null(self):
+        if "month_end" in self.model_fields_set and self.month_end is None:
+            raise ValueError("month_end não pode ser nulo.")
+        return self
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(..., max_length=100)
+    auth: str = Field(..., max_length=50)
+
+    @field_validator("p256dh")
+    @classmethod
+    def check_p256dh(cls, value: str) -> str:
+        # Ponto P-256 sem compressão.
+        return _check_push_key(value, 65, b"\x04")
+
+    @field_validator("auth")
+    @classmethod
+    def check_auth(cls, value: str) -> str:
+        return _check_push_key(value, 16)
+
+
+class PushDeviceCreate(BaseModel):
+    """O `PushSubscription.toJSON()` do browser. **Sem** `extra="forbid"`: ele traz
+    `expirationTime`, e o que mais o browser vier a incluir."""
+
+    endpoint: PushEndpoint
+    keys: PushKeys
+
+
+class PushDeviceRef(BaseModel):
+    endpoint: PushEndpoint
+
+
+class CronNotificationsResult(BaseModel):
+    """Contagem de aparelhos. Sem e-mail nem endpoint."""
+
+    date: datetime.date
+    sent: int
+    skipped: int = Field(..., description="Já tinham recebido o aviso do dia")
+    removed: int = Field(..., description="Inscrição morta, apagada")
+    failed: int = Field(..., description="Erro temporário; o dia foi liberado")

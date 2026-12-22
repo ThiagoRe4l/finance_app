@@ -143,12 +143,16 @@ def test_a_redirect_is_not_followed(keys, wire):
     assert len(wire.requests) == 1
 
 
-def test_a_network_error_is_a_failure_and_the_log_hides_the_endpoint(keys, wire, caplog):
+def test_a_network_error_is_a_failure_and_the_log_hides_the_endpoint(
+    keys, wire, caplog, monkeypatch
+):
     """O endpoint é a senha do aparelho, e a exceção do `requests` o traz."""
     import requests
 
-    from app.push_sender import PushFailed
+    from app.push_sender import PushFailed, logger
 
+    # O Alembic da suíte (`fileConfig`) desliga os loggers que já existiam.
+    monkeypatch.setattr(logger, "disabled", False)
     wire.error = requests.ConnectionError(f"falhou em {ENDPOINT}")
     with caplog.at_level(logging.DEBUG), pytest.raises(PushFailed) as failure:
         _send(keys)
