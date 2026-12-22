@@ -39,6 +39,11 @@ PUBLIC_PATHS = frozenset({
     "/health",
     "/api/auth/google",
     "/api/auth/logout",
+    # Quem chama é o agendador da Vercel, que não tem cookie (N-3). A proteção é
+    # o `CRON_SECRET`, comparado em tempo constante; sem ele configurado ou com
+    # ele errado, 401. Ter sessão não abre a rota. Tudo isso é testado em
+    # `test_cron_notifications.py`, já que as varreduras daqui a pulam.
+    "/api/cron/notifications",
 })
 
 

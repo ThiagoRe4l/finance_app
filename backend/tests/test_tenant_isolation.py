@@ -36,6 +36,7 @@ import re
 import pytest
 
 from tests.conftest import money
+from tests.push_fixture import device_body, endpoint_for
 from tests.test_auth_routes import PUBLIC_PATHS, _effective_routes
 
 ANA = "ana@example.com"
@@ -47,6 +48,14 @@ SENTINEL = "SENTINELA-A"
 # Id que certamente não existe. A resposta para o id de A tem que ser
 # **idêntica** à resposta para este — status e `detail` (D-Tenant-4).
 MISSING_ID = 987654
+
+ANA_ENDPOINT = endpoint_for("aparelho-da-ana")
+
+
+@pytest.fixture(autouse=True)
+def _push_configured(push_env):
+    """Sem chaves, `POST /notifications/devices` é 503 e o aparelho de A não
+    entraria no conjunto de dados da varredura."""
 
 
 # ---------------------------------------------------------------------------
@@ -191,6 +200,14 @@ def _build_dataset(client, share_with=None):
             "title": f"{SENTINEL} assinatura", "amount": "888888.88", "category_id": category,
             "account_id": account, "first_charge_date": today,
         }))
+
+    # Notificações (N-2). Valores diferentes dos padrões: se as preferências ou a
+    # contagem de aparelhos vazassem, o retrato de B mudaria.
+    if _has_route("PATCH", "/api/notifications"):
+        response = client.patch("/api/notifications", json={"month_end": False, "closing_day": 17})
+        assert response.status_code == 200, response.text
+        response = client.post("/api/notifications/devices", json=device_body(ANA_ENDPOINT))
+        assert response.status_code == 201, response.text
 
     # Fatia 4. Condicional porque a rota ainda não existe na fatia 2 — e isso
     # não abre buraco: se a rota existir e o grupo não for criado aqui,
@@ -478,6 +495,67 @@ def test_no_body_id_field_accepts_another_users_resource(client_as):
 
 
 # ---------------------------------------------------------------------------
+# 3b. Aparelho: a linha é nomeada pelo `endpoint`, não por um id (N-3)
+# ---------------------------------------------------------------------------
+
+def test_every_route_that_names_a_row_by_endpoint_is_covered():
+    """As varreduras acima acham `{id}` e `*_id`; `endpoint` escaparia das duas.
+    Rota nova com esse campo falha aqui até ganhar teste de isolamento."""
+    found = {
+        (method, r.path)
+        for r in _api_routes()
+        for param in getattr(r.dependant, "body_params", [])
+        if "endpoint" in getattr(param.field_info.annotation, "model_fields", {})
+        for method in r.methods
+    }
+
+    assert found == {
+        # Troca de dono: `test_a_device_that_changes_accounts_changes_owner`.
+        ("POST", "/api/notifications/devices"),
+        # Os dois abaixo.
+        ("POST", "/api/notifications/devices/remove"),
+        ("POST", "/api/notifications/devices/test"),
+    }
+
+
+@pytest.mark.parametrize("action", ["remove", "test"])
+def test_another_users_endpoint_behaves_as_if_it_did_not_exist(client_as, fake_push, action):
+    """🔴 B conhece o endpoint de A: a resposta é a de um endpoint inexistente,
+    A continua inscrita e nada é enviado ao aparelho dela."""
+    ana, bia = client_as(ANA), client_as(BIA)
+    _login(ana, bia)
+    _build_dataset(ana)
+    before = _snapshot(ana)
+    path = f"/api/notifications/devices/{action}"
+
+    foreign = bia.post(path, json={"endpoint": ANA_ENDPOINT})
+    absent = bia.post(path, json={"endpoint": endpoint_for("ninguem")})
+
+    assert (foreign.status_code, foreign.text) == (absent.status_code, absent.text)
+    assert foreign.status_code == {"remove": 204, "test": 404}[action]
+    assert fake_push.sent == []
+    assert not _diff(before, _snapshot(ana))
+
+
+def test_a_device_that_changes_accounts_changes_owner(client_as):
+    """A única escrita em linha de outra pessoa (N-2). Sai só aquele aparelho: o
+    outro aparelho e as preferências de A ficam, e B não herda nada dela."""
+    ana, bia = client_as(ANA), client_as(BIA)
+    _login(ana, bia)
+    _build_dataset(ana)
+    ana.post("/api/notifications/devices", json=device_body(endpoint_for("segundo-da-ana")))
+    assert ana.get("/api/notifications").json()["devices"] == 2
+
+    response = bia.post("/api/notifications/devices", json=device_body(ANA_ENDPOINT))
+
+    assert response.status_code == 201
+    assert response.json()["devices"] == 1
+    assert (response.json()["month_end"], response.json()["closing_day"]) == (True, None)
+    after = ana.get("/api/notifications").json()
+    assert (after["devices"], after["month_end"], after["closing_day"]) == (1, False, 17)
+
+
+# ---------------------------------------------------------------------------
 # Unicidade por dono, vista pela API
 # ---------------------------------------------------------------------------
 
@@ -587,13 +665,21 @@ def test_switching_the_owner_scope_is_confined_to_the_shared_expense_router():
     Contrato sobre arquivo, no espírito de
     `test_no_module_hardcodes_a_machine_specific_path`: um router novo que
     passe a chamá-lo para "resolver" um 404 inconveniente reprova aqui.
+
+    **Segundo uso declarado (22/12/2026):** o cron das notificações (N-3) percorre
+    todas as pessoas e não tem sessão de ninguém. Ele entra no escopo de cada uma,
+    uma por vez, em vez de ler com o filtro desligado.
     """
     import pathlib
 
     from app.tenancy import acting_as  # noqa: F401 — o mecanismo existe
 
     app_dir = pathlib.Path(__file__).resolve().parent.parent / "app"
-    allowed = {app_dir / "tenancy.py", app_dir / "routers" / "shared_expenses.py"}
+    allowed = {
+        app_dir / "tenancy.py",
+        app_dir / "routers" / "shared_expenses.py",
+        app_dir / "routers" / "cron.py",
+    }
 
     users = [
         str(path.relative_to(app_dir))
@@ -602,6 +688,38 @@ def test_switching_the_owner_scope_is_confined_to_the_shared_expense_router():
     ]
 
     assert not users, f"acting_as usado fora do router da despesa compartilhada: {users}"
+
+
+def test_bulk_writes_are_confined_to_the_device_module():
+    """🔴 `UPDATE`/`DELETE` em massa não passam pelo filtro de dono (ressalva 1 da
+    D-Tenant-3). O único arquivo que os usa é `push_devices.py`, pela reserva
+    atômica do dia e pela troca de dono (N-2)."""
+    import pathlib
+
+    app_dir = pathlib.Path(__file__).resolve().parent.parent / "app"
+    pattern = re.compile(
+        r"import\s[^#\n]*\b(update|delete)\b|synchronize_session|\.(update|delete)\(\s*(\{|\))"
+    )
+    users = {
+        path.name for path in app_dir.rglob("*.py")
+        if pattern.search(path.read_text(encoding="utf-8"))
+    }
+
+    assert users == {"push_devices.py"}
+
+
+def test_every_owned_table_is_in_the_automatic_filter():
+    """✅ **Já passa hoje** — guarda para as tabelas novas.
+
+    🔴 Ter a coluna `owner_id` não basta: o filtro da D-Tenant-3 percorre
+    `OWNED_MODELS`, escrita à mão. Model esquecido ali é lido sem filtro."""
+    from app import models  # noqa: F401
+    from app.database import Base
+    from app.tenancy import OWNED_MODELS
+
+    with_owner = {n for n, t in Base.metadata.tables.items() if "owner_id" in t.columns}
+
+    assert {m.__tablename__ for m in OWNED_MODELS} == with_owner
 
 
 def test_every_table_has_an_owner_or_is_a_declared_exception():

@@ -36,6 +36,11 @@ INITIAL_REVISION = "96fdc067f386"
 # de propósito: é filha com CASCADE e herda o dono pelo investimento.
 OWNED_TABLES = ("accounts", "categories", "investments", "installments", "transactions")
 
+# Tabelas com dono criadas depois da migration de dono. Fora de `OWNED_TABLES`
+# porque os testes de migration contam linhas na revisão inicial, onde elas não
+# existem.
+NOTIFICATION_TABLES = ("notification_preferences", "push_subscriptions")
+
 # As que tinham `UNIQUE(name)` global e passam a `UNIQUE(owner_id, name)`.
 NAMED_TABLES = ("accounts", "categories", "investments")
 
@@ -131,7 +136,7 @@ def test_user_email_is_unique(fk_session):
 # D-Tenant-2: owner_id
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("table", OWNED_TABLES)
+@pytest.mark.parametrize("table", OWNED_TABLES + NOTIFICATION_TABLES)
 def test_owned_table_has_a_non_nullable_owner(session, table):
     columns = {c["name"]: c for c in inspect(session.get_bind()).get_columns(table)}
 
@@ -139,7 +144,7 @@ def test_owned_table_has_a_non_nullable_owner(session, table):
     assert columns["owner_id"]["nullable"] is False, f"{table}.owner_id aceita NULL"
 
 
-@pytest.mark.parametrize("table", OWNED_TABLES)
+@pytest.mark.parametrize("table", OWNED_TABLES + NOTIFICATION_TABLES)
 def test_owner_is_a_foreign_key_to_users(session, table):
     fks = inspect(session.get_bind()).get_foreign_keys(table)
 
@@ -628,3 +633,105 @@ def test_credit_migration_leaves_existing_transactions_as_debit(migration_engine
         ).scalar()
     assert after == before
     assert filled == 0
+
+
+# ---------------------------------------------------------------------------
+# Notificações (N-2, docs/pwa-notificacoes.md). Escrito antes da implementação.
+# ---------------------------------------------------------------------------
+
+def _insert_preferences(db, row_id, owner_id, closing_day=None):
+    db.execute(
+        text(
+            "INSERT INTO notification_preferences (id, owner_id, month_end, closing_day) "
+            "VALUES (:id, :owner_id, true, :closing_day)"
+        ),
+        {"id": row_id, "owner_id": owner_id, "closing_day": closing_day},
+    )
+
+
+def _insert_device(db, row_id, owner_id, endpoint):
+    db.execute(
+        text(
+            "INSERT INTO push_subscriptions (id, owner_id, endpoint, p256dh, auth, created_at) "
+            "VALUES (:id, :owner_id, :endpoint, 'p', 'a', :now)"
+        ),
+        {
+            "id": row_id, "owner_id": owner_id, "endpoint": endpoint,
+            "now": datetime.datetime(2026, 12, 22, 12, 0),
+        },
+    )
+
+
+def test_each_person_has_a_single_preferences_row(fk_session):
+    _insert_user(fk_session, 1, "a@example.com")
+    _insert_preferences(fk_session, 1, 1)
+    fk_session.commit()
+
+    with pytest.raises(IntegrityError):
+        _insert_preferences(fk_session, 2, 1)
+        fk_session.commit()
+    fk_session.rollback()
+
+
+@pytest.mark.parametrize("day", [0, 32, -1])
+def test_the_database_refuses_an_impossible_closing_day(fk_session, day):
+    _insert_user(fk_session, 1, "a@example.com")
+    fk_session.commit()
+
+    with pytest.raises(IntegrityError):
+        _insert_preferences(fk_session, 1, 1, closing_day=day)
+        fk_session.commit()
+    fk_session.rollback()
+
+
+@pytest.mark.parametrize("day", [1, 31, None])
+def test_the_database_accepts_the_valid_closing_days(fk_session, day):
+    _insert_user(fk_session, 1, "a@example.com")
+    _insert_preferences(fk_session, 1, 1, closing_day=day)
+    fk_session.commit()
+
+
+def test_an_endpoint_belongs_to_a_single_person(fk_session):
+    """🔴 Único **global**, não por dono: senão o aparelho que troca de conta
+    receberia os avisos das duas."""
+    _insert_user(fk_session, 1, "a@example.com")
+    _insert_user(fk_session, 2, "b@example.com")
+    _insert_device(fk_session, 1, 1, "https://fcm.googleapis.com/x")
+    fk_session.commit()
+
+    with pytest.raises(IntegrityError):
+        _insert_device(fk_session, 2, 2, "https://fcm.googleapis.com/x")
+        fk_session.commit()
+    fk_session.rollback()
+
+
+def test_deleting_the_person_deletes_their_notification_rows(fk_session):
+    """CASCADE, ao contrário das tabelas financeiras: não há dado a preservar."""
+    _insert_user(fk_session, 1, "a@example.com")
+    _insert_preferences(fk_session, 1, 1)
+    _insert_device(fk_session, 1, 1, "https://fcm.googleapis.com/x")
+    fk_session.commit()
+
+    fk_session.execute(text("DELETE FROM users WHERE id = 1"))
+    fk_session.commit()
+
+    for table in NOTIFICATION_TABLES:
+        assert fk_session.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar() == 0
+
+
+def test_notification_migration_changes_no_existing_row(migration_engine):
+    _alembic(migration_engine, "upgrade", INITIAL_REVISION)
+    _populate_initial_schema(migration_engine)
+    _alembic(migration_engine, "upgrade", "c4e8b2d7f135", owner_email="dono@example.com")
+    before = _counts(migration_engine)
+
+    _alembic(migration_engine, "upgrade", "head")
+
+    tables = set(inspect(migration_engine).get_table_names())
+    assert set(NOTIFICATION_TABLES) <= tables
+    assert _counts(migration_engine) == before
+
+    _alembic(migration_engine, "downgrade", "c4e8b2d7f135")
+
+    assert not set(NOTIFICATION_TABLES) & set(inspect(migration_engine).get_table_names())
+    assert _counts(migration_engine) == before
