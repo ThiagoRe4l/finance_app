@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CategoriasRouteImport } from './routes/categorias'
+import { Route as NotificacoesRouteImport } from './routes/notificacoes'
 import { Route as ParcelamentosRouteImport } from './routes/parcelamentos'
 import { Route as RecorrenciasRouteImport } from './routes/recorrencias'
 import { Route as RelatoriosRouteImport } from './routes/relatorios'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const CategoriasRoute = CategoriasRouteImport.update({
   id: '/categorias',
   path: '/categorias',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificacoesRoute = NotificacoesRouteImport.update({
+  id: '/notificacoes',
+  path: '/notificacoes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParcelamentosRoute = ParcelamentosRouteImport.update({
@@ -50,6 +56,7 @@ const TransacoesRoute = TransacoesRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/categorias': typeof CategoriasRoute
+  '/notificacoes': typeof NotificacoesRoute
   '/parcelamentos': typeof ParcelamentosRoute
   '/recorrencias': typeof RecorrenciasRoute
   '/relatorios': typeof RelatoriosRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/categorias': typeof CategoriasRoute
+  '/notificacoes': typeof NotificacoesRoute
   '/parcelamentos': typeof ParcelamentosRoute
   '/recorrencias': typeof RecorrenciasRoute
   '/relatorios': typeof RelatoriosRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/categorias': typeof CategoriasRoute
+  '/notificacoes': typeof NotificacoesRoute
   '/parcelamentos': typeof ParcelamentosRoute
   '/recorrencias': typeof RecorrenciasRoute
   '/relatorios': typeof RelatoriosRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/categorias'
+    | '/notificacoes'
     | '/parcelamentos'
     | '/recorrencias'
     | '/relatorios'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/categorias'
+    | '/notificacoes'
     | '/parcelamentos'
     | '/recorrencias'
     | '/relatorios'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/categorias'
+    | '/notificacoes'
     | '/parcelamentos'
     | '/recorrencias'
     | '/relatorios'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CategoriasRoute: typeof CategoriasRoute
+  NotificacoesRoute: typeof NotificacoesRoute
   ParcelamentosRoute: typeof ParcelamentosRoute
   RecorrenciasRoute: typeof RecorrenciasRoute
   RelatoriosRoute: typeof RelatoriosRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/categorias'
       fullPath: '/categorias'
       preLoaderRoute: typeof CategoriasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notificacoes': {
+      id: '/notificacoes'
+      path: '/notificacoes'
+      fullPath: '/notificacoes'
+      preLoaderRoute: typeof NotificacoesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/parcelamentos': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CategoriasRoute: CategoriasRoute,
+  NotificacoesRoute: NotificacoesRoute,
   ParcelamentosRoute: ParcelamentosRoute,
   RecorrenciasRoute: RecorrenciasRoute,
   RelatoriosRoute: RelatoriosRoute,

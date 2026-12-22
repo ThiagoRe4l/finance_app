@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { UserMenu } from "@/components/auth/UserMenu.tsx";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { BrandMark } from "@/components/shared/BrandMark";
 
 /**
@@ -17,7 +18,10 @@ export function TopBar() {
             Fisco
           </span>
         </Link>
-        <UserMenu variant="topbar" />
+        <div className="flex min-w-0 items-center gap-1">
+          <UserMenu variant="topbar" />
+          <NotificationBell variant="topbar" />
+        </div>
       </div>
     </header>
   );

@@ -139,7 +139,7 @@ describe("este aparelho", () => {
   it("permissão negada mostra como desbloquear, sem botão de ativar", async () => {
     const t = setup({ answer: "denied" });
     await t.user.click(await button("Ativar neste aparelho"));
-    await screen.findByText(/bloqueados/i);
+    await screen.findByText("Avisos bloqueados");
     expect(screen.queryByRole("button", { name: /^Ativar/ })).toBeNull();
   });
 
@@ -212,7 +212,9 @@ describe("o que avisar", () => {
     const day = await screen.findByRole("combobox", {
       name: "Dia do fechamento",
     });
-    expect(screen.getByText(/último dia/i)).toBeTruthy();
+    expect(
+      screen.getByText(/em mês mais curto, vale o último dia/i),
+    ).toBeTruthy();
     expect(t.sent("PATCH /notifications")).toEqual([]);
 
     await t.user.click(day);

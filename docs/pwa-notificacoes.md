@@ -122,3 +122,16 @@ contrato N-3.
 * **Sem atualização otimista** (como em `docs/ux-leis.md`): o interruptor muda com a resposta.
 * **Sino:** na barra superior, só o ícone, com 44 px; na Sidebar, linha com ícone e nome, acima do
   e-mail. `UserMenu` não muda.
+
+**Implementado em 22/12/2026.** Testes: `lib/push.test.ts`, `lib/notifications.test.ts` e, de
+componente, `NotificationsPanel.test.tsx` e `NotificationBell.test.tsx` em `components/notifications/`.
+`app-shell.test.ts` passou a cobrir a rota nova. Conferido no Playwright a 360, 390, 768 e 1280 px, com
+API e navegador simulados, em 12 estados: sem rolagem horizontal, barra inferior inteira e alvos de
+44 px abaixo de `lg`.
+
+* **Não testado:** push de verdade, em aparelho nenhum. Depende das partes A e B e das chaves.
+* **Falta na integração:** ligar o `InstallButton` no ponto marcado em `routes/notificacoes.tsx`.
+* ⚠️ **Troca de conta no mesmo navegador:** a tela só reenvia a inscrição quando a conta não tem
+  nenhum aparelho. Se a segunda conta já tem outro, a tela diz "Ativo", mas este aparelho continua
+  recebendo os avisos da primeira até alguém tocar em "Enviar teste" (o 404 corrige). O contrato não
+  diz se *este* aparelho está cadastrado; reenviar a cada abertura resolveria, sem mudar o contrato.
