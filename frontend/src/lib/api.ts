@@ -1,5 +1,5 @@
 import { resolveApiBaseUrl } from "./config.ts";
-import { errorMessage } from "./api-error.ts";
+import { ApiError, errorMessage } from "./api-error.ts";
 
 // Resolvida em build (ver config.ts). `import.meta.env` é substituído pelo
 // Vite em tempo de compilação; em dev, sem a variável, cai no localhost:8000.
@@ -22,8 +22,9 @@ export async function apiFetch<T>(
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
     // `detail` vem como texto ou, no 422 do Pydantic, como lista de erros.
-    throw new Error(
+    throw new ApiError(
       errorMessage(errorData, response.statusText || "Erro desconhecido."),
+      response.status,
     );
   }
 

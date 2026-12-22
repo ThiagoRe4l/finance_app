@@ -148,3 +148,38 @@ com os dois arquivos depois de navegar logado; aviso de versão sem recarregar s
 ### Parte B — backend
 
 ### Parte C — tela
+
+**Decidido em 22/12/2026, antes da implementação**, no que a N-5 deixava em aberto. Sem mudança no
+contrato N-3.
+
+* **Onde fica:** `lib/push.ts` (navegador, com as dependências por parâmetro, testável no Node),
+  `lib/notifications.ts` (contrato e textos de erro) e `components/notifications/` (painel e sino).
+  `lib/api-error.ts` ganha `ApiError`, com o `status`: 404, 410, 502 e 503 pedem textos diferentes.
+* **Uma consulta só** (`["notifications"]`) lê o servidor e depois o aparelho, porque o reenvio depende
+  de `devices`. Volta a ler ao focar a janela: é como a tela percebe um desbloqueio nos ajustes.
+* **Ordem dos estados:** servidor sem chaves vence todos (não adianta instalar nem desbloquear), depois
+  suporte, permissão e inscrição.
+* **Permissão:** `requestPermission()` é chamado direto no toque, antes de qualquer `await` (Safari).
+* **Ativar que falha no servidor desfaz a inscrição do navegador**: com outro aparelho cadastrado, a
+  tela diria "ativo" sem estar. **Desativar cancela primeiro no navegador**, e a falha da remoção no
+  servidor não vira erro: a inscrição morta responde 410 e é apagada.
+* **"Enviar teste":** 404 reenvia a inscrição e tenta mais uma vez; 410 cancela a do navegador e a tela
+  volta a "desativado".
+* **Fechamento da fatura:** ligar só mostra a escolha do dia; nada é gravado até escolher.
+  *Descartado:* um dia padrão, que ligaria um aviso na data errada.
+* **Sem atualização otimista** (como em `docs/ux-leis.md`): o interruptor muda com a resposta.
+* **Sino:** na barra superior, só o ícone, com 44 px; na Sidebar, linha com ícone e nome, acima do
+  e-mail. `UserMenu` não muda.
+
+**Implementado em 22/12/2026.** Testes: `lib/push.test.ts`, `lib/notifications.test.ts` e, de
+componente, `NotificationsPanel.test.tsx` e `NotificationBell.test.tsx` em `components/notifications/`.
+`app-shell.test.ts` passou a cobrir a rota nova. Conferido no Playwright a 360, 390, 768 e 1280 px, com
+API e navegador simulados, em 12 estados: sem rolagem horizontal, barra inferior inteira e alvos de
+44 px abaixo de `lg`.
+
+* **Não testado:** push de verdade, em aparelho nenhum. Depende das partes A e B e das chaves.
+* **Falta na integração:** ligar o `InstallButton` no ponto marcado em `routes/notificacoes.tsx`.
+* ⚠️ **Troca de conta no mesmo navegador:** a tela só reenvia a inscrição quando a conta não tem
+  nenhum aparelho. Se a segunda conta já tem outro, a tela diz "Ativo", mas este aparelho continua
+  recebendo os avisos da primeira até alguém tocar em "Enviar teste" (o 404 corrige). O contrato não
+  diz se *este* aparelho está cadastrado; reenviar a cada abertura resolveria, sem mudar o contrato.

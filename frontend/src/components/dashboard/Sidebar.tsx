@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { UserMenu } from "@/components/auth/UserMenu.tsx";
 import { NAV_ICONS } from "@/components/layout/nav-icons";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { BrandMark } from "@/components/shared/BrandMark";
 
@@ -35,7 +36,10 @@ export function Sidebar() {
         quando o banco virou Postgres gerenciado no Neon (D-Vercel-2). Texto
         desatualizado sobre onde mora dado financeiro é pior que texto nenhum.
       */}
-      <UserMenu />
+      <div className="mt-auto flex flex-col gap-2">
+        <NotificationBell />
+        <UserMenu />
+      </div>
     </aside>
   );
 }
