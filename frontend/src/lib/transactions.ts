@@ -14,6 +14,7 @@
 // Extensão explícita: o resolver ESM do Node (usado por `node --test`) não a
 // infere. O Vite resolve das duas formas, e `allowImportingTsExtensions` já
 // está ligado no tsconfig.
+import { formatShortDate } from "./date.ts";
 import { parseMoney } from "./money.ts";
 
 export type TransactionType = "ENTRADA" | "SAÍDA";
@@ -36,7 +37,10 @@ export interface Transaction {
   title: string;
   type: TransactionType;
   amount: string;
+  /** O dia em que o dinheiro sai ou entra; no crédito, o vencimento da fatura. */
   date: string;
+  /** O dia da compra no crédito; `null` = débito (CR-1, `docs/credito.md`). */
+  purchase_date?: string | null;
   category: CategoryRef;
   is_fixed: boolean;
   account_id: number;
@@ -44,6 +48,16 @@ export interface Transaction {
   /** k de N quando a parcela foi gerada pelo parcelamento (P-1). */
   installment_number?: number | null;
   installment: InstallmentProgress | null;
+  subscription_id?: number | null;
+  shared_expense_id?: number | null;
+}
+
+/** "Compra 22/12 · fatura 10/01" no crédito; `null` no débito (CR-4). */
+export function creditLabel(
+  transaction: Pick<Transaction, "date" | "purchase_date">,
+): string | null {
+  if (!transaction.purchase_date) return null;
+  return `Compra ${formatShortDate(transaction.purchase_date)} · fatura ${formatShortDate(transaction.date)}`;
 }
 
 export type TransactionLabel = "Fixa" | "Variável" | "Parcelada" | "Receita";
@@ -108,19 +122,24 @@ export function signedAmount(transaction: Transaction): number {
 }
 
 /**
- * Da mais nova para a mais antiga: `date` decrescente e, no mesmo dia, o `id`
+ * Da mais nova para a mais antiga: `date` decrescente; no mesmo dia, o dia da
+ * compra decrescente (a fatura inteira tem a mesma `date`, CR-2) e depois o `id`
  * maior (o lançado por último) primeiro (`docs/periodos.md`, PER-8). O backend já
  * entrega assim; aqui a regra se repete para valer depois da aba e da busca.
  * Devolve cópia — a lista recebida (do cache do TanStack Query) não é mutada.
  *
  * `date` é ISO `AAAA-MM-DD`, então a comparação de texto é a de data.
  */
-export function sortNewestFirst<T extends { id: number; date: string }>(
-  rows: readonly T[],
-): T[] {
-  return [...rows].sort((a, b) =>
-    a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1,
-  );
+export function sortNewestFirst<
+  T extends { id: number; date: string; purchase_date?: string | null },
+>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    const boughtA = a.purchase_date ?? a.date;
+    const boughtB = b.purchase_date ?? b.date;
+    if (boughtA !== boughtB) return boughtA < boughtB ? 1 : -1;
+    return b.id - a.id;
+  });
 }
 
 /**

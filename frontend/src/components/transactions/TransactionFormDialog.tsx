@@ -44,6 +44,7 @@ import {
   transactionCreateSchema,
   transactionEditSchema,
   type InlineInstallmentFields,
+  type PaymentMode,
   type TransactionFormInput,
 } from "@/lib/transaction-form";
 import { readLastCategory, rememberLastCategory } from "@/lib/last-category";
@@ -78,6 +79,8 @@ function emptyValues(type: TransactionType): TransactionFormInput {
     type,
     amount: "",
     date: toISODate(new Date()),
+    payment: "debit",
+    purchase_date: "",
     category_id: "",
     is_fixed: false,
     installment_id: "",
@@ -100,8 +103,66 @@ type Submission = {
   payload: unknown;
   installment: boolean;
   /** Para o toast final (Q5): o que foi salvo. */
-  summary?: { type: TransactionType; amount: string; categoryId: string };
+  summary?: {
+    type: TransactionType;
+    amount: string;
+    categoryId: string;
+    invoiceDate?: string;
+  };
 };
+
+function DateField({
+  id,
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+}: {
+  id: string;
+  label: string;
+  /** ISO; vazio = nenhuma. */
+  value: string;
+  onChange: (date: string) => void;
+  error?: string;
+  hint?: string;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label id={`${id}-label`}>{label}</Label>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            aria-labelledby={`${id}-label ${id}`}
+            className="justify-start font-normal h-11 sm:h-9"
+          >
+            <CalendarIcon className="h-4 w-4" />
+            {value ? formatFullDate(value) : "Selecione"}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          {/*
+            O `Calendar` fala `Date`; a API fala ISO. `parseISODate` e
+            `toISODate` fazem a ponte — as conversões ingênuas erram o
+            dia em fusos opostos. Ver `date.ts`.
+          */}
+          <Calendar
+            mode="single"
+            selected={value ? parseISODate(value) : undefined}
+            defaultMonth={value ? parseISODate(value) : undefined}
+            onSelect={(date) => date && onChange(toISODate(date))}
+            autoFocus
+          />
+        </PopoverContent>
+      </Popover>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
 
 export function TransactionFormDialog({
   open,
@@ -128,6 +189,8 @@ export function TransactionFormDialog({
   const [unlink, setUnlink] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  /** O vencimento foi escolhido (ou já estava salvo): a sugestão não o troca. */
+  const [dueChosen, setDueChosen] = useState(false);
 
   // Mesma chave do `CategorySelect`: o cache serve os dois (M3).
   const categories = useQuery({
@@ -160,6 +223,7 @@ export function TransactionFormDialog({
     setErrors({});
     setUnlink(false);
     setFields(emptyInstallmentFields());
+    setDueChosen(Boolean(transaction?.purchase_date));
     setValues(
       transaction
         ? {
@@ -168,6 +232,8 @@ export function TransactionFormDialog({
             // Decimal da API → texto mascarado (T-3), sem passar por `number`.
             amount: decimalToMask(transaction.amount),
             date: transaction.date,
+            payment: transaction.purchase_date ? "credit" : "debit",
+            purchase_date: transaction.purchase_date ?? "",
             category_id: String(transaction.category.id),
             is_fixed: transaction.is_fixed,
           }
@@ -197,6 +263,36 @@ export function TransactionFormDialog({
         : current,
     );
   }, [open, isEditing, categories.data]);
+
+  const isIncome = values.type === "ENTRADA";
+  const linkedToInstallment =
+    !isEditing && (values.installment_id ?? "") !== "";
+  /*
+   * Débito ou crédito (CR-4): só em saída, ou na entrada que já é crédito (o
+   * estorno). Fora da parcela, da assinatura e da despesa compartilhada: a data
+   * delas não é escolha de quem paga, e a API recusa.
+   */
+  const offersCredit =
+    !linkedToInstallment &&
+    (!isIncome || Boolean(transaction?.purchase_date)) &&
+    transaction?.installment_number == null &&
+    transaction?.subscription_id == null &&
+    transaction?.shared_expense_id == null;
+  const isCredit = offersCredit && values.payment === "credit";
+
+  // CR-3. A chave começa por "transactions": salvar um crédito muda a sugestão.
+  const suggestion = useQuery({
+    queryKey: ["transactions", "credit-due-date", values.purchase_date],
+    queryFn: () =>
+      api.get<{ due_date: string }>(
+        `/transactions/credit-due-date?purchase_date=${values.purchase_date}`,
+      ),
+    enabled: open && isCredit && !dueChosen && Boolean(values.purchase_date),
+  });
+  // Derivado, não copiado para o estado: a sugestão de uma data de compra
+  // anterior nunca sobra no campo.
+  const effectiveDate =
+    isCredit && !dueChosen ? (suggestion.data?.due_date ?? "") : values.date;
 
   const mutation = useMutation({
     mutationFn: ({ path, payload }: Submission) =>
@@ -267,6 +363,10 @@ export function TransactionFormDialog({
         setErrors({ is_fixed: error.message });
         return;
       }
+      if (/data da compra/i.test(error.message)) {
+        setErrors({ date: error.message });
+        return;
+      }
       if (/categoria/i.test(error.message)) {
         setErrors({ category_id: error.message });
         return;
@@ -303,13 +403,19 @@ export function TransactionFormDialog({
       return;
     }
 
+    const submitted: TransactionFormInput = {
+      ...values,
+      date: effectiveDate,
+      payment: isCredit ? "credit" : "debit",
+    };
     const result = isEditing
       ? transactionEditSchema.safeParse({
-          ...values,
+          ...submitted,
+          was_credit: Boolean(transaction?.purchase_date),
           unlink_installment: unlink,
         })
       : transactionCreateSchema.safeParse({
-          ...values,
+          ...submitted,
           account_id: accounts.data?.[0]?.id,
         });
 
@@ -334,6 +440,7 @@ export function TransactionFormDialog({
             type: values.type as TransactionType,
             amount: String((result.data as { amount: string }).amount),
             categoryId: values.category_id,
+            invoiceDate: isCredit ? effectiveDate : undefined,
           },
     });
   }
@@ -354,21 +461,56 @@ export function TransactionFormDialog({
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
+  /** Volta para débito: a data é a da compra (a API não faz isso, CR-2). */
+  function toDebit(current: TransactionFormInput): TransactionFormInput {
+    return current.payment === "credit"
+      ? {
+          ...current,
+          payment: "debit",
+          date: current.purchase_date || current.date,
+          purchase_date: "",
+        }
+      : current;
+  }
+
+  function changePayment(payment: PaymentMode) {
+    if (payment === values.payment) return;
+    setDueChosen(false);
+    setErrors((current) => ({ ...current, date: undefined }));
+    setValues((current) =>
+      payment === "debit"
+        ? toDebit(current)
+        : { ...current, payment, purchase_date: current.date },
+    );
+  }
+
+  /** Vincular a um parcelamento sai do crédito e fica com o vencimento (CR-4). */
+  function changeInstallment(installmentId: string) {
+    const due = effectiveDate;
+    setValues((current) => ({
+      ...(installmentId !== "" && current.payment === "credit"
+        ? { ...toDebit(current), date: due || current.purchase_date || "" }
+        : current),
+      installment_id: installmentId,
+    }));
+    setErrors((current) => ({ ...current, installment_id: undefined }));
+  }
+
   /** Trocar o tipo na criação não leva o vínculo de parcelamento junto (T-1). */
   function changeType(type: TransactionType) {
     setValues((current) => ({
-      ...current,
+      // Entrada nova não tem crédito; o estorno já salvo continua.
+      ...(type === "ENTRADA" && !transaction?.purchase_date
+        ? toDebit(current)
+        : current),
       type,
       installment_id: type === "ENTRADA" ? "" : current.installment_id,
     }));
     setErrors({});
   }
 
-  const isIncome = values.type === "ENTRADA";
   const creatingInstallment =
     !isEditing && !isIncome && values.installment_id === NEW_INSTALLMENT;
-  const linkedToInstallment =
-    !isEditing && (values.installment_id ?? "") !== "";
   const activeInstallments = (installments.data ?? []).filter(
     (it) =>
       !installmentProgress(it.current_installment, it.total_installments)
@@ -496,41 +638,58 @@ export function TransactionFormDialog({
               )}
             </div>
 
-            <div className="grid gap-2">
-              <Label>
-                {creatingInstallment ? "Vencimento da parcela atual" : "Data"}
-              </Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="justify-start font-normal h-11 sm:h-9"
-                  >
-                    <CalendarIcon className="h-4 w-4" />
-                    {values.date ? formatFullDate(values.date) : "Selecione"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  {/*
-                    O `Calendar` fala `Date`; a API fala ISO. `parseISODate` e
-                    `toISODate` fazem a ponte — as conversões ingênuas erram o
-                    dia em fusos opostos. Ver `date.ts`.
-                  */}
-                  <Calendar
-                    mode="single"
-                    selected={
-                      values.date ? parseISODate(values.date) : undefined
-                    }
-                    onSelect={(date) => date && update("date", toISODate(date))}
-                    autoFocus
-                  />
-                </PopoverContent>
-              </Popover>
-              {errors.date && (
-                <p className="text-xs text-destructive">{errors.date}</p>
-              )}
-            </div>
+            {offersCredit && (
+              <Tabs
+                value={isCredit ? "credit" : "debit"}
+                onValueChange={(v) => changePayment(v as PaymentMode)}
+              >
+                <TabsList
+                  aria-label="Forma de pagamento"
+                  className="grid h-auto w-full grid-cols-2 sm:h-9"
+                >
+                  <TabsTrigger value="debit" className="h-11 sm:h-9">
+                    Débito
+                  </TabsTrigger>
+                  <TabsTrigger value="credit" className="h-11 sm:h-9">
+                    Crédito
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+
+            {isCredit && (
+              <DateField
+                id="tx-purchase-date"
+                label="Data da compra"
+                value={values.purchase_date ?? ""}
+                onChange={(date) => {
+                  update("purchase_date", date);
+                  setErrors((current) => ({ ...current, date: undefined }));
+                }}
+                error={errors.purchase_date}
+              />
+            )}
+            <DateField
+              id="tx-date"
+              label={
+                creatingInstallment
+                  ? "Vencimento da parcela atual"
+                  : isCredit
+                    ? "Vencimento da fatura"
+                    : "Data"
+              }
+              value={effectiveDate}
+              onChange={(date) => {
+                setDueChosen(true);
+                update("date", date);
+              }}
+              error={errors.date}
+              hint={
+                isCredit
+                  ? "O gasto conta neste dia, quando a fatura é paga."
+                  : undefined
+              }
+            />
 
             <div className="grid gap-2">
               <Label htmlFor="tx-category">Categoria</Label>
@@ -574,7 +733,7 @@ export function TransactionFormDialog({
                           : values.installment_id
                       }
                       onValueChange={(v) =>
-                        update("installment_id", v === NONE ? "" : v)
+                        changeInstallment(v === NONE ? "" : v)
                       }
                       disabled={values.is_fixed}
                     >

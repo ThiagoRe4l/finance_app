@@ -25,9 +25,12 @@
 import { z } from "zod";
 
 import type { AmountMode, InstallmentFormInput } from "./installment-form.ts";
+import { formatShortDate } from "./date.ts";
 import { formatBRL, parseMoneyInput } from "./money.ts";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type PaymentMode = "debit" | "credit";
 
 /** O que os campos do formulário produzem. */
 export interface TransactionFormInput {
@@ -41,6 +44,12 @@ export interface TransactionFormInput {
   installment_id?: string;
   /** Só na edição. Pedido explícito de desvínculo. */
   unlink_installment?: boolean;
+  /** Débito ou crédito (CR-4, `docs/credito.md`). Só do formulário. */
+  payment?: PaymentMode;
+  /** O dia da compra, no crédito; `date` é então o vencimento da fatura. */
+  purchase_date?: string;
+  /** Só na edição: a transação salva era crédito. */
+  was_credit?: boolean;
   /** Ignorado na edição — ver o schema. */
   account_id?: number;
 }
@@ -113,7 +122,13 @@ const commonFields = {
 
   // O picker sempre entrega ISO via `toISODate`. Um "07/08/2026" aqui seria
   // sintoma de o componente ter mandado o texto exibido em vez do valor.
-  date: z.string().regex(ISO_DATE, "Selecione uma data."),
+  // No crédito a falta chega como `null` (`markMissingDueDate`), com a frase dela.
+  date: z
+    .string({ invalid_type_error: "Selecione o vencimento da fatura." })
+    .regex(ISO_DATE, "Selecione uma data."),
+
+  payment: z.enum(["debit", "credit"]).optional(),
+  purchase_date: z.string().optional(),
 
   // O `Select` devolve string; o backend espera `integer` e rejeita "3".
   category_id: z
@@ -125,7 +140,46 @@ const commonFields = {
   is_fixed: z.boolean().default(false),
 };
 
-export const transactionCreateSchema = z
+/**
+ * No crédito, `date` é o vencimento, e a frase de erro muda. Um `refine` no
+ * objeto não serviria: ele não roda quando outro campo (o valor) já falhou.
+ */
+function markMissingDueDate(raw: unknown): unknown {
+  const input = raw as Partial<TransactionFormInput> | null;
+  return input?.payment === "credit" && !input.date
+    ? { ...input, date: null }
+    : raw;
+}
+
+type CreditFields = {
+  date: string;
+  payment?: PaymentMode;
+  purchase_date?: string;
+};
+
+/** Espelha a regra da API (CR-2); as datas são ISO, então o texto compara. */
+const purchaseBeforeDue = (data: CreditFields) =>
+  data.payment !== "credit" ||
+  !data.purchase_date ||
+  data.purchase_date <= data.date;
+
+const PURCHASE_AFTER_DUE = {
+  message: "O vencimento não pode ser antes da compra.",
+  path: ["date"],
+};
+
+/** Tira o que é só do formulário; `purchase_date` só vai no crédito. */
+function withPurchaseDate<T extends CreditFields>({
+  payment,
+  purchase_date,
+  ...rest
+}: T) {
+  return payment === "credit" && purchase_date
+    ? { ...rest, purchase_date }
+    : rest;
+}
+
+const createObject = z
   .object({
     ...commonFields,
     account_id: z.number({ message: "Conta não encontrada." }).int().positive(),
@@ -157,17 +211,35 @@ export const transactionCreateSchema = z
     message: "Uma transação não pode ser fixa e parcelada ao mesmo tempo.",
     path: ["installment_id"],
   })
+  .refine(purchaseBeforeDue, PURCHASE_AFTER_DUE)
   .transform(({ installment_id, ...rest }) =>
     // Ausência ≠ `null`: o backend trata a chave ausente como "não vincular".
-    installment_id === undefined ? rest : { ...rest, installment_id },
+    withPurchaseDate(
+      installment_id === undefined ? rest : { ...rest, installment_id },
+    ),
   );
 
-export const transactionEditSchema = z
+export const transactionCreateSchema = z.preprocess(
+  markMissingDueDate,
+  createObject,
+);
+
+const editObject = z
   .object({
     ...commonFields,
     unlink_installment: z.boolean().optional(),
+    was_credit: z.boolean().optional(),
   })
-  .transform(({ unlink_installment, ...rest }) =>
+  .refine(purchaseBeforeDue, PURCHASE_AFTER_DUE)
+  .transform(({ unlink_installment, was_credit, ...data }) => {
+    // Voltar para débito é `null` explícito; débito que continua débito não
+    // manda a chave (CR-4).
+    const rest = {
+      ...withPurchaseDate(data),
+      ...(was_credit && data.payment !== "credit"
+        ? { purchase_date: null }
+        : {}),
+    };
     /*
      * `PATCH` é parcial: omitir `installment_id` significa "não toca". Mandar
      * `null` sem o usuário ter pedido desvincularia a parcela em silêncio.
@@ -176,8 +248,13 @@ export const transactionEditSchema = z
      * id aqui: a entrada é um booleano, então "vincular na edição" é
      * estruturalmente impossível, não apenas validado.
      */
-    unlink_installment ? { ...rest, installment_id: null } : rest,
-  );
+    return unlink_installment ? { ...rest, installment_id: null } : rest;
+  });
+
+export const transactionEditSchema = z.preprocess(
+  markMissingDueDate,
+  editObject,
+);
 
 export type TransactionCreatePayload = z.infer<typeof transactionCreateSchema>;
 export type TransactionEditPayload = z.infer<typeof transactionEditSchema>;
@@ -187,13 +264,19 @@ export function savedToastMessage({
   type,
   amount,
   isEditing,
+  invoiceDate,
 }: {
   type: "ENTRADA" | "SAÍDA";
   amount: string;
   isEditing: boolean;
+  /** Vencimento, no crédito: a compra não aparece no mês aberto (CR-4). */
+  invoiceDate?: string;
 }): string {
   if (isEditing) return "Transação atualizada.";
-  return `${type === "ENTRADA" ? "Entrada" : "Saída"} de ${formatBRL(amount)} salva.`;
+  const invoice = invoiceDate
+    ? ` na fatura de ${formatShortDate(invoiceDate)}`
+    : "";
+  return `${type === "ENTRADA" ? "Entrada" : "Saída"} de ${formatBRL(amount)} salva${invoice}.`;
 }
 
 /** "Mais opções" abre sozinho quando o raro já está em uso (M2). */

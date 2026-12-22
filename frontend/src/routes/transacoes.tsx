@@ -20,6 +20,7 @@ import { formatBRL } from "@/lib/money";
 import { formatShortDate, toISODate } from "@/lib/date";
 import { groupByDay } from "@/lib/day-groups";
 import {
+  creditLabel,
   deriveTransactionLabel,
   directionOf,
   signedAmount,
@@ -265,6 +266,7 @@ function TransactionRow({
   const { label, meta } = deriveTransactionLabel(transaction);
   const amount = signedAmount(transaction);
   const isIncome = amount > 0;
+  const credit = creditLabel(transaction);
 
   return (
     <div className={`group ${COLUMNS} hover:bg-secondary/40 transition-colors`}>
@@ -272,7 +274,12 @@ function TransactionRow({
         {formatShortDate(transaction.date)}
       </div>
       <div className="col-span-4 min-w-0 wrap-anywhere text-sm font-medium">
-        {transaction.title}
+        <p className="min-w-0 wrap-anywhere">{transaction.title}</p>
+        {credit && (
+          <p className="text-xs font-normal tabular-nums text-muted-foreground">
+            {credit}
+          </p>
+        )}
       </div>
       <div className="col-span-2 min-w-0 wrap-anywhere text-sm text-muted-foreground">
         {transaction.category.name}
@@ -336,6 +343,7 @@ function TransactionCard({
   const { label, meta } = deriveTransactionLabel(transaction);
   const amount = signedAmount(transaction);
   const isIncome = amount > 0;
+  const credit = creditLabel(transaction);
 
   return (
     <li className="rounded-2xl border border-border bg-card p-4 shadow-sm">
@@ -365,6 +373,11 @@ function TransactionCard({
         <span aria-hidden="true">·</span>
         <span className="min-w-0 truncate">{transaction.category.name}</span>
       </div>
+      {credit && (
+        <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+          {credit}
+        </p>
+      )}
       <div className="mt-2 flex items-center justify-between gap-3">
         <span
           className={`text-[10px] uppercase tracking-wider px-2 py-1 rounded-full ${typeColor[label]}`}

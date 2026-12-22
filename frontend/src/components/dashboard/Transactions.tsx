@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { PanelTitle } from "@/components/dashboard/PanelTitle";
 import { formatBRL } from "@/lib/money";
 import {
+  creditLabel,
   deriveTransactionLabel,
   directionOf,
   signedAmount,
@@ -25,6 +26,7 @@ function Rows({ transactions }: { transactions: Transaction[] }) {
         const { label, meta } = deriveTransactionLabel(transaction);
         const amount = signedAmount(transaction);
         const isIncome = amount > 0;
+        const credit = creditLabel(transaction);
 
         return (
           <div
@@ -38,6 +40,11 @@ function Rows({ transactions }: { transactions: Transaction[] }) {
               <span className="truncate text-xs text-muted-foreground">
                 {transaction.category.name}
               </span>
+              {credit && (
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {credit}
+                </span>
+              )}
             </div>
             <div className="shrink-0 text-right">
               <span

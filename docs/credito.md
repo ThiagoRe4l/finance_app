@@ -73,6 +73,10 @@ virou crédito; por isso as três etapas são publicadas juntas.
   do dia continua o do vencimento. `sortNewestFirst` repete no navegador a ordem da CR-2: sem isso
   ela desfaria a do backend.
 
+✅ **Etapa 2 implementada em 22/12/2026**, com os 19 testes aprovados antes. Conferida no navegador
+(Chromium, 360 e 1280 px, banco local): sem transbordo, e o segundo lançamento já sugere o dia da
+fatura do primeiro. Não conferida num aparelho.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 
