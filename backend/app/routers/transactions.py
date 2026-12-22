@@ -16,6 +16,18 @@ router = APIRouter(
 )
 
 
+def schedule_owner(transaction: models.Transaction) -> Optional[str]:
+    """Quem decide a data desta transação, se não for o usuário: ela não vira
+    crédito (CR-2 e CR-5)."""
+    if transaction.installment_number is not None:
+        return "Parcela gerada"
+    if transaction.subscription_id is not None:
+        return "Cobrança de assinatura"
+    if transaction.shared_expense_id is not None:
+        return "Parte de despesa compartilhada"
+    return None
+
+
 def newest_first():
     """Ordem de toda lista de transações: `date` desc; no mesmo dia, o dia da
     compra desc (CR-2: a fatura inteira tem a mesma `date`); depois `id` desc."""
@@ -185,11 +197,7 @@ def update_transaction(
     # A data da parcela gerada e da cobrança de assinatura é do cronograma delas
     # (CR-2): virar crédito daria duas donas para a mesma data.
     if data.get("purchase_date") is not None:
-        owner_of_the_date = (
-            "Parcela gerada" if transaction.installment_number is not None
-            else "Cobrança de assinatura" if transaction.subscription_id is not None
-            else None
-        )
+        owner_of_the_date = schedule_owner(transaction)
         if owner_of_the_date:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

@@ -23,7 +23,10 @@ export type InvoiceBank = "itau" | "nubank" | "mercado_pago" | "generic";
 
 /** Espelha `InvoicePreviewItem` do backend. Valor monetário é string. */
 export interface InvoicePreviewItem {
+  /** Quando sai ou entra: no crédito, o vencimento da fatura (CR-5). */
   date: string;
+  /** O dia da linha, quando ela entra como crédito; `null` = débito. */
+  purchase_date?: string | null;
   title: string;
   amount: string;
   type: "SAÍDA" | "ENTRADA";
@@ -33,6 +36,8 @@ export interface InvoicePreviewItem {
   selected: boolean;
   suggested_category_id: number | null;
   installment_match: InstallmentMatch | null;
+  /** A transação que casou e ainda é débito (CR-5). */
+  convert_transaction_id?: number | null;
 }
 
 export type InvoiceFormat =
@@ -48,6 +53,8 @@ export interface InvoicePreview {
 export interface InvoiceConfirmResult {
   created: number;
   skipped_duplicates: number;
+  /** Débitos que passaram para crédito (CR-5). */
+  converted?: number;
 }
 
 /** Linha da revisão: o item da API mais a escolha do usuário. */
@@ -62,8 +69,11 @@ export interface ReviewRow {
 
 export interface ConfirmPayload {
   account_id: number;
+  /** Débitos já lançados que passam para o crédito desta fatura (CR-5). */
+  to_credit?: { due_date: string; transaction_ids: number[] };
   items: {
     date: string;
+    purchase_date?: string;
     title: string;
     amount: string;
     type: "SAÍDA" | "ENTRADA";
@@ -118,10 +128,22 @@ export function initialRows(items: InvoicePreviewItem[]): ReviewRow[] {
   }));
 }
 
+/** As já lançadas como débito que podem passar para crédito (CR-5). A que o
+ * usuário marcou para importar de novo fica de fora: é outra compra. */
+export function convertibleIds(rows: ReviewRow[]): number[] {
+  return rows
+    .filter((row) => !row.selected)
+    .map((row) => row.item.convert_transaction_id)
+    .filter((id): id is number => typeof id === "number");
+}
+
+/** `creditDueDate` presente = a opção "Passar para crédito" está marcada. */
 export function buildConfirmPayload(
   accountId: number | undefined,
   rows: ReviewRow[],
+  creditDueDate?: string,
 ): ConfirmResult {
+  const toCredit = creditDueDate ? convertibleIds(rows) : [];
   const missingCategory = rows
     .map((row, index) => (row.selected && row.category_id === "" ? index : -1))
     .filter((index) => index >= 0);
@@ -129,7 +151,7 @@ export function buildConfirmPayload(
 
   if (
     accountId === undefined ||
-    chosen.length === 0 ||
+    (chosen.length === 0 && toCredit.length === 0) ||
     missingCategory.length
   ) {
     return { ok: false, empty: chosen.length === 0, missingCategory };
@@ -139,8 +161,12 @@ export function buildConfirmPayload(
     ok: true,
     payload: {
       account_id: accountId,
+      ...(creditDueDate && toCredit.length > 0
+        ? { to_credit: { due_date: creditDueDate, transaction_ids: toCredit } }
+        : {}),
       items: chosen.map(({ item, category_id, create_installment }) => ({
         date: item.date,
+        ...(item.purchase_date ? { purchase_date: item.purchase_date } : {}),
         title: item.title,
         amount: item.amount,
         type: item.type,
@@ -159,7 +185,13 @@ function plural(count: number, one: string, many: string): string {
 }
 
 export function importResultMessage(result: InvoiceConfirmResult): string {
-  const { created, skipped_duplicates: skipped } = result;
+  const { created, skipped_duplicates: skipped, converted = 0 } = result;
+  if (converted > 0) {
+    const moved = `${converted} ${plural(converted, "compra passou", "compras passaram")} para crédito.`;
+    return created === 0 && skipped === 0
+      ? moved
+      : `${importResultMessage({ created, skipped_duplicates: skipped })} ${moved}`;
+  }
   if (created === 0) {
     return `Nada importado: ${plural(skipped, "a", "as")} ${skipped} já existia${skipped === 1 ? "" : "m"}.`;
   }

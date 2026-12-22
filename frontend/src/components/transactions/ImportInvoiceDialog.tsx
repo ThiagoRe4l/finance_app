@@ -33,6 +33,7 @@ import {
 import {
   bankLabel,
   buildConfirmPayload,
+  convertibleIds,
   canCreateInstallment,
   dueDateFromFileName,
   importResultMessage,
@@ -50,6 +51,12 @@ interface Account {
 
 /** O mesmo teto do backend (D-Import-2): falha aqui antes de subir 4 MB. */
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
+
+function convertLabel(count: number): string {
+  return count === 1
+    ? "Passar para crédito a compra já lançada como débito"
+    : `Passar para crédito as ${count} compras já lançadas como débito`;
+}
 
 /**
  * Importar fatura (PDF, CSV, OFX, Excel, TXT) — `docs/importacao-fatura.md`.
@@ -74,6 +81,8 @@ export function ImportInvoiceDialog({
   const [preview, setPreview] = useState<InvoicePreview | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [missing, setMissing] = useState<Set<number>>(new Set());
+  /** "Passar para crédito" (CR-5): desmarcada até o usuário pedir. */
+  const [convert, setConvert] = useState(false);
 
   const accounts = useQuery({
     queryKey: ["accounts"],
@@ -101,6 +110,7 @@ export function ImportInvoiceDialog({
     onSuccess: (data) => {
       setPreview(data);
       setRows(initialRows(data.items));
+      setConvert(false);
       setMissing(new Set());
     },
     onError: (error: Error) => toast.error(error.message),
@@ -157,7 +167,11 @@ export function ImportInvoiceDialog({
       toast.error("Nenhuma conta encontrada para lançar a fatura.");
       return;
     }
-    const result = buildConfirmPayload(accountId, rows);
+    const result = buildConfirmPayload(
+      accountId,
+      rows,
+      convert ? dueDate : undefined,
+    );
     if (!result.ok) {
       setMissing(new Set(result.missingCategory));
       toast.error(
@@ -182,6 +196,8 @@ export function ImportInvoiceDialog({
   }
 
   const selectedCount = rows.filter((row) => row.selected).length;
+  const convertibleCount = convertibleIds(rows).length;
+  const convertCount = convert ? convertibleCount : 0;
   const busy = read.isPending || confirm.isPending;
 
   return (
@@ -257,6 +273,29 @@ export function ImportInvoiceDialog({
           </div>
         ) : (
           <ul className="grid gap-3 py-4 min-h-0 flex-1 overflow-y-auto -mx-1 px-1">
+            {(rows.some((row) => row.item.purchase_date) ||
+              convertibleCount > 0) && (
+              <li className="grid gap-1 rounded-xl bg-secondary/60 p-3 text-xs text-muted-foreground">
+                {rows.some((row) => row.item.purchase_date) && (
+                  <p>
+                    As compras entram como crédito, na fatura de{" "}
+                    {formatShortDate(dueDate)}.
+                  </p>
+                )}
+                {convertibleCount > 0 && (
+                  <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+                    <Checkbox
+                      aria-label={convertLabel(convertibleCount)}
+                      checked={convert}
+                      onCheckedChange={(checked) =>
+                        setConvert(checked === true)
+                      }
+                    />
+                    {convertLabel(convertibleCount)}
+                  </label>
+                )}
+              </li>
+            )}
             {rows.map((row, index) => (
               <li
                 key={index}
@@ -289,7 +328,11 @@ export function ImportInvoiceDialog({
                       </p>
                     </div>
                     <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                      <span>{formatShortDate(row.item.date)}</span>
+                      <span>
+                        {formatShortDate(
+                          row.item.purchase_date ?? row.item.date,
+                        )}
+                      </span>
                       {row.item.installment_hint && (
                         <span>
                           Parcela {row.item.installment_hint.current}/
@@ -297,7 +340,13 @@ export function ImportInvoiceDialog({
                         </span>
                       )}
                       {row.item.is_payment && <span>Pagamento da fatura</span>}
-                      {row.item.duplicate && <span>Já existe na conta</span>}
+                      {row.item.duplicate && (
+                        <span>
+                          {row.item.convert_transaction_id
+                            ? "Já lançada como débito"
+                            : "Já existe na conta"}
+                        </span>
+                      )}
                       {row.item.installment_match && (
                         <span>
                           {row.item.installment_match.transaction_id === null
@@ -378,13 +427,17 @@ export function ImportInvoiceDialog({
               <Button
                 type="button"
                 onClick={handleConfirm}
-                disabled={busy || selectedCount === 0}
+                disabled={busy || selectedCount + convertCount === 0}
                 className="h-11 sm:h-9"
               >
                 {confirm.isPending && (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 )}
-                Importar {selectedCount}
+                {convertCount === 0
+                  ? `Importar ${selectedCount}`
+                  : selectedCount === 0
+                    ? `Passar ${convertCount} para crédito`
+                    : `Importar ${selectedCount} e passar ${convertCount}`}
               </Button>
             )
           )}

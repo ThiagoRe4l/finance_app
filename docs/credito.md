@@ -97,6 +97,10 @@ fatura do primeiro. Não conferida num aparelho.
   (dezenas de toques na fatura inteira).
 * Sem migration nova.
 
+✅ **Etapa 3 implementada em 22/12/2026**, com os 24 testes aprovados antes. Conferida no navegador
+com a fatura real do Nubank (fora do repositório, banco local): lançada como débito e reimportada,
+as 32 compras passaram para crédito, e as 11 parcelas não mudaram.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 

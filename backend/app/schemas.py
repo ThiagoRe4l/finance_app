@@ -545,7 +545,10 @@ class InstallmentMatch(BaseModel):
 
 class InvoicePreviewItem(BaseModel):
     """Uma linha reconhecida na fatura. Nada foi gravado (D-Import-1)."""
-    date: datetime.date
+    date: datetime.date = Field(..., description="Quando sai ou entra: no crédito, o vencimento (CR-5)")
+    purchase_date: Optional[datetime.date] = Field(
+        None, description="O dia da linha, quando ela entra como crédito; nulo = débito"
+    )
     title: str
     amount: Decimal
     type: str
@@ -555,6 +558,9 @@ class InvoicePreviewItem(BaseModel):
     selected: bool = Field(..., description="Sugestão da tela: falso para pagamento e duplicada")
     suggested_category_id: Optional[int] = None
     installment_match: Optional[InstallmentMatch] = None
+    convert_transaction_id: Optional[int] = Field(
+        None, description="A transação que casou e ainda é débito: pode passar para crédito (CR-5)"
+    )
 
 
 class InvoicePreview(BaseModel):
@@ -572,6 +578,7 @@ class InvoiceConfirmItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     date: datetime.date
+    purchase_date: Optional[datetime.date] = Field(None, description="Dia da compra no crédito (CR-5)")
     title: str = Field(..., min_length=1, max_length=150)
     amount: Decimal = Field(..., gt=0, decimal_places=2)
     type: str = Field(..., pattern="^(ENTRADA|SAÍDA)$")
@@ -592,6 +599,11 @@ class InvoiceConfirmItem(BaseModel):
     @classmethod
     def check_date_range(cls, value: datetime.date) -> datetime.date:
         return _check_calendar_year(value)
+
+    @field_validator("purchase_date")
+    @classmethod
+    def check_purchase_date_range(cls, value: Optional[datetime.date]) -> Optional[datetime.date]:
+        return value if value is None else _check_calendar_year(value)
 
     @property
     def rows_written(self) -> int:
@@ -618,12 +630,42 @@ class InvoiceConfirmItem(BaseModel):
             raise ValueError("Vincular exige o parcelamento e o número da parcela.")
         return self
 
+    @model_validator(mode="after")
+    def check_credit(self):
+        if self.purchase_date is None:
+            return self
+        if self.purchase_date > self.date:
+            raise ValueError(PURCHASE_AFTER_DUE)
+        if self.create_installment or self.installment_id is not None:
+            raise ValueError("Parcela vai só com o vencimento, sem a data da compra.")
+        return self
+
+
+class InvoiceToCredit(BaseModel):
+    """Débitos já lançados que passam para o crédito desta fatura (CR-5)."""
+    model_config = ConfigDict(extra="forbid")
+
+    due_date: datetime.date
+    transaction_ids: List[int] = Field(..., min_length=1, max_length=MAX_CONFIRM_ROWS)
+
+    @field_validator("due_date")
+    @classmethod
+    def check_date_range(cls, value: datetime.date) -> datetime.date:
+        return _check_calendar_year(value)
+
 
 class InvoiceConfirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     account_id: int
-    items: List[InvoiceConfirmItem] = Field(..., min_length=1, max_length=500)
+    items: List[InvoiceConfirmItem] = Field(..., max_length=500)
+    to_credit: Optional[InvoiceToCredit] = None
+
+    @model_validator(mode="after")
+    def check_not_empty(self):
+        if not self.items and self.to_credit is None:
+            raise ValueError("Nada para importar.")
+        return self
 
     @model_validator(mode="after")
     def check_rows_written(self):
@@ -639,6 +681,7 @@ class InvoiceConfirm(BaseModel):
 class InvoiceConfirmResult(BaseModel):
     created: int
     skipped_duplicates: int
+    converted: int = Field(..., description="Débitos que passaram para crédito (CR-5)")
 
 
 # ---------------------------------------------------------------------------

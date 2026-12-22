@@ -6,12 +6,12 @@ Duas etapas (D-Import-1): `preview` lê e devolve as linhas, sem gravar;
 """
 
 import datetime
-from collections import Counter
 from decimal import Decimal
-from typing import Iterable
+from typing import Iterable, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from starlette.concurrency import run_in_threadpool
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -22,6 +22,7 @@ from app.invoice_import import (
     normalize_title,
 )
 from app.invoice_files import parse_invoice_file
+from app.routers.transactions import schedule_owner
 from app.tenancy import owned_db, owner_id
 
 router = APIRouter(prefix="/imports", tags=["Imports"])
@@ -48,26 +49,40 @@ def _account_or_404(db: Session, account_id: int) -> models.Account:
     return account
 
 
-def _existing_keys(db: Session, account_id: int, dates: Iterable[datetime.date]) -> Counter:
-    """Quantas transações da conta existem por chave, no intervalo de datas da
-    fatura. Pela sessão escopada: só o que é do dono (D-Import-6).
+class _Existing(NamedTuple):
+    id: int
+    #: Débito que pode passar para crédito (CR-5, `docs/credito.md`).
+    convertible: bool
 
-    **Contagem, não conjunto** (revisão de 12/11/2026): com um CAFE já lançado
-    e dois na fatura, só um é a duplicada — o segundo é outra compra."""
-    dates = list(dates)
-    if not dates:
-        return Counter()
-    rows = db.query(
-        models.Transaction.date,
-        models.Transaction.type,
-        models.Transaction.amount,
-        models.Transaction.title,
-    ).filter(
-        models.Transaction.account_id == account_id,
-        models.Transaction.date >= min(dates),
-        models.Transaction.date <= max(dates),
-    ).all()
-    return Counter(_key(*row) for row in rows)
+
+def _existing_by_key(
+    db: Session, account_id: int, days: Iterable[datetime.date]
+) -> dict[DedupKey, list[_Existing]]:
+    """As transações da conta por chave, nos dias da fatura. Pela sessão
+    escopada: só o que é do dono (D-Import-6).
+
+    O dia é o da **compra**, `coalesce(purchase_date, date)` (CR-5): casa tanto
+    com o que já é crédito quanto com o que ficou débito.
+
+    **Uma lista por chave, não conjunto** (revisão de 12/11/2026): com um CAFE
+    já lançado e dois na fatura, só um é a duplicada — o segundo é outra compra.
+    As que não se convertem vêm antes: são as primeiras a casar."""
+    days = list(days)
+    if not days:
+        return {}
+    tx = models.Transaction
+    day = func.coalesce(tx.purchase_date, tx.date)
+    rows = db.query(tx).filter(
+        tx.account_id == account_id, day >= min(days), day <= max(days)
+    ).order_by(tx.id).all()
+    found: dict[DedupKey, list[_Existing]] = {}
+    for row in rows:
+        key = _key(row.purchase_date or row.date, row.type, row.amount, row.title)
+        convertible = row.purchase_date is None and schedule_owner(row) is None
+        found.setdefault(key, []).append(_Existing(row.id, convertible))
+    for matches in found.values():
+        matches.sort(key=lambda match: match.convertible)
+    return found
 
 
 def _installment_match(db: Session, scheduled, entry) -> "schemas.InstallmentMatch | None":
@@ -181,7 +196,7 @@ def _preview(data: bytes, due_date: datetime.date, account_id: int, db: Session)
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
     entries = invoice.entries
-    existing = _existing_keys(db, account_id, (e.date for e in entries))
+    existing = _existing_by_key(db, account_id, (e.date for e in entries))
     suggestions = _category_by_title(db) if entries else {}
     scheduled = (
         db.query(models.Installment).filter(
@@ -193,16 +208,21 @@ def _preview(data: bytes, due_date: datetime.date, account_id: int, db: Session)
 
     items = []
     for entry in entries:
-        key = _key(entry.date, entry.type, entry.amount, entry.title)
-        duplicate = existing[key] > 0
-        if duplicate:
-            existing[key] -= 1
+        # Crédito (CR-5): menos a parcela, que o leitor já pôs no vencimento, o
+        # pagamento da fatura e a linha depois do vencimento informado.
+        is_credit = (
+            entry.installment_hint is None and not entry.is_payment and entry.date <= due_date
+        )
+        matches = existing.get(_key(entry.date, entry.type, entry.amount, entry.title))
+        found = matches.pop(0) if matches else None
+        duplicate = found is not None
         match = _installment_match(db, scheduled, entry)
         if match is not None and match.transaction_id is not None:
             # A parcela já está no extrato (gerada pelo parcelamento).
             duplicate = True
         items.append(schemas.InvoicePreviewItem(
-            date=entry.date,
+            date=due_date if is_credit else entry.date,
+            purchase_date=entry.date if is_credit else None,
             title=entry.title,
             amount=entry.amount,
             type=entry.type,
@@ -215,6 +235,9 @@ def _preview(data: bytes, due_date: datetime.date, account_id: int, db: Session)
             selected=not (duplicate or entry.is_payment),
             suggested_category_id=suggestions.get(normalize_title(entry.title)),
             installment_match=match,
+            convert_transaction_id=(
+                found.id if found is not None and found.convertible and is_credit else None
+            ),
         ))
 
     return schemas.InvoicePreview(
@@ -223,6 +246,32 @@ def _preview(data: bytes, due_date: datetime.date, account_id: int, db: Session)
         lines_read=invoice.lines_read,
         items=items,
     )
+
+
+def _pass_to_credit(db: Session, account_id: int, request: "schemas.InvoiceToCredit | None") -> int:
+    """CR-5: o débito vira crédito desta fatura. Sem commit, e confere tudo antes
+    de mudar a primeira linha. Quem já é crédito é ignorado (clique duplo)."""
+    if request is None:
+        return 0
+    ids = set(request.transaction_ids)
+    rows = db.query(models.Transaction).filter(
+        models.Transaction.id.in_(ids), models.Transaction.account_id == account_id
+    ).all()
+    if len(rows) != len(ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transação não encontrada.")
+    debits = [row for row in rows if row.purchase_date is None]
+    for row in debits:
+        reason = schedule_owner(row)
+        if reason:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{reason} não pode virar crédito: a data dela não é editável.",
+            )
+        if row.date > request.due_date:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=schemas.PURCHASE_AFTER_DUE)
+    for row in debits:
+        row.purchase_date, row.date = row.date, request.due_date
+    return len(debits)
 
 
 @router.post(
@@ -285,7 +334,11 @@ def confirm_invoice(payload: schemas.InvoiceConfirm, db: Session = Depends(owned
             )
         claimed.add(slot)
 
-    existing = _existing_keys(db, payload.account_id, (item.date for item in payload.items))
+    converted = _pass_to_credit(db, payload.account_id, payload.to_credit)
+
+    existing = _existing_by_key(
+        db, payload.account_id, (item.purchase_date or item.date for item in payload.items)
+    )
     owner = owner_id(db)
     created = skipped = 0
     for item in payload.items:
@@ -297,11 +350,11 @@ def confirm_invoice(payload: schemas.InvoiceConfirm, db: Session = Depends(owned
             installment_base_title(item.title) or item.title
             if item.create_installment else item.title
         )
-        key = _key(item.date, item.type, item.amount, stored_title)
+        key = _key(item.purchase_date or item.date, item.type, item.amount, stored_title)
         # Cada transação existente "consome" uma linha igual da fatura; a
         # escolha explícita do usuário (`allow_duplicate`) vence a checagem.
-        if existing[key] > 0 and not item.allow_duplicate:
-            existing[key] -= 1
+        if existing.get(key) and not item.allow_duplicate:
+            existing[key].pop(0)
             skipped += 1
             continue
         if item.create_installment:
@@ -325,6 +378,7 @@ def confirm_invoice(payload: schemas.InvoiceConfirm, db: Session = Depends(owned
                 type=item.type,
                 amount=item.amount,
                 date=item.date,
+                purchase_date=item.purchase_date,
                 category_id=item.category_id,
                 is_fixed=False,
                 account_id=payload.account_id,
@@ -334,4 +388,4 @@ def confirm_invoice(payload: schemas.InvoiceConfirm, db: Session = Depends(owned
         created += 1
 
     db.commit()
-    return schemas.InvoiceConfirmResult(created=created, skipped_duplicates=skipped)
+    return schemas.InvoiceConfirmResult(created=created, skipped_duplicates=skipped, converted=converted)

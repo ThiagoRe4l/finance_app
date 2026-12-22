@@ -2703,8 +2703,17 @@
             },
             "type": "array",
             "maxItems": 500,
-            "minItems": 1,
             "title": "Items"
+          },
+          "to_credit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceToCredit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2721,6 +2730,19 @@
             "type": "string",
             "format": "date",
             "title": "Date"
+          },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date",
+            "description": "Dia da compra no crédito (CR-5)"
           },
           "title": {
             "type": "string",
@@ -2832,12 +2854,18 @@
           "skipped_duplicates": {
             "type": "integer",
             "title": "Skipped Duplicates"
+          },
+          "converted": {
+            "type": "integer",
+            "title": "Converted",
+            "description": "Débitos que passaram para crédito (CR-5)"
           }
         },
         "type": "object",
         "required": [
           "created",
-          "skipped_duplicates"
+          "skipped_duplicates",
+          "converted"
         ],
         "title": "InvoiceConfirmResult"
       },
@@ -2880,7 +2908,21 @@
           "date": {
             "type": "string",
             "format": "date",
-            "title": "Date"
+            "title": "Date",
+            "description": "Quando sai ou entra: no crédito, o vencimento (CR-5)"
+          },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date",
+            "description": "O dia da linha, quando ela entra como crédito; nulo = débito"
           },
           "title": {
             "type": "string",
@@ -2939,6 +2981,18 @@
                 "type": "null"
               }
             ]
+          },
+          "convert_transaction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Convert Transaction Id",
+            "description": "A transação que casou e ainda é débito: pode passar para crédito (CR-5)"
           }
         },
         "type": "object",
@@ -2953,6 +3007,32 @@
         ],
         "title": "InvoicePreviewItem",
         "description": "Uma linha reconhecida na fatura. Nada foi gravado (D-Import-1)."
+      },
+      "InvoiceToCredit": {
+        "properties": {
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Due Date"
+          },
+          "transaction_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Transaction Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "due_date",
+          "transaction_ids"
+        ],
+        "title": "InvoiceToCredit",
+        "description": "Débitos já lançados que passam para o crédito desta fatura (CR-5)."
       },
       "MonthlyFlow": {
         "properties": {

@@ -255,3 +255,6 @@ ganhou o `format`. Três testes da revisão foram escritos depois do código e e
 * **Valor que não cabe em `Numeric(12,2)`** e data fora de 1900–2200: a linha é ignorada.
 * **Várias abas** no Excel são lidas em sequência; uma aba que repita os lançamentos os repetiria
   na revisão.
+
+**Atualizado em 22/12/2026:** a compra comum entra como **crédito**, com o vencimento em `date` e o dia
+da linha em `purchase_date`. Contrato em `docs/credito.md`, CR-5; a D-Import-4 compara pelo dia da compra.
