@@ -183,7 +183,15 @@ test("o nome do cache muda quando um arquivo guardado muda", () => {
   // Sem isto, mexer no offline.html e esquecer o sw.js deixaria a página velha
   // no aparelho para sempre: o navegador só reinstala se o sw.js mudar.
   const hash = createHash("sha256");
-  for (const url of offlineFiles()) hash.update(bytes(publicFile(url)));
+  for (const url of offlineFiles()) {
+    const file = bytes(publicFile(url));
+    // O git no Windows pode trocar a quebra de linha; o publicado é sempre LF.
+    hash.update(
+      url.endsWith(".html")
+        ? file.toString("utf8").replaceAll("\r\n", "\n")
+        : file,
+    );
+  }
   const expected = `fisco-offline-${hash.digest("hex").slice(0, 8)}`;
   assert.equal(
     /const CACHE = "([^"]+)"/.exec(read(publicFile("/sw.js")))?.[1],
@@ -197,7 +205,11 @@ test("offline.html: contraste do texto e do botão (WCAG AA)", () => {
     ["#5B6670", "#F6F3EC"],
     ["#FAF8F5", "#26404F"],
   ]) {
-    assert.ok(html.includes(text) && html.includes(background), text);
+    assert.ok(
+      html.includes(text.toLowerCase()) &&
+        html.includes(background.toLowerCase()),
+      text,
+    );
     assert.ok(contrastRatio(hexToRgb(text), hexToRgb(background)) >= 4.5);
   }
 });

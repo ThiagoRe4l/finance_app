@@ -34,7 +34,9 @@ class ResizeObserverStub {
 globalThis.ResizeObserver ??=
   ResizeObserverStub as unknown as typeof ResizeObserver;
 
-// Radix Select usa pointer capture e scrollIntoView, ausentes no jsdom.
+// Radix Select e o sonner usam pointer capture, e o Select, scrollIntoView;
+// ausentes no jsdom.
 Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};

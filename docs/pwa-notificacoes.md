@@ -97,6 +97,54 @@ servidor sem chaves.
 
 ### Parte A — app instalável
 
+**Feita em 22/12/2026**, só em `frontend/`, com os testes num commit anterior (vermelhos).
+
+**Onde está cada coisa**
+
+* `public/manifest.webmanifest`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
+  `badge-72.png`. Gerados do `favicon.svg` por `scripts/generate-pwa-icons.mjs` (usa o Chromium do
+  Playwright, que não é dependência do projeto; só se roda se o desenho mudar).
+* `public/sw.js` e `public/offline.html`. O cache guarda a página e o `icon-192.png`. **O nome do
+  cache termina no hash desses dois arquivos:** mudou um deles, `pwa-files.test.ts` falha e mostra o
+  nome novo. Sem isso, a página velha ficaria no aparelho.
+* `components/pwa/PwaLifecycle.tsx`, no `__root.tsx`: registra o service worker e mostra o aviso de
+  versão nova ("Depois" e "Atualizar"). Quem toca em "Depois" vê o aviso de novo na próxima volta ao
+  app.
+* `components/pwa/InstallButton.tsx`, sem props e **ainda em nenhuma tela** (é da parte C). A oferta
+  do navegador é guardada em `lib/install-prompt.ts` desde a abertura do app, porque chega antes de
+  a tela do botão existir. Vale um uso: depois do toque o botão some, aceita ou não.
+
+**Decisões que o contrato deixava em aberto**
+
+* **Tocar na notificação com o app aberto só traz a janela para a frente**, sem ir para a `url`:
+  trocar de página perderia um formulário pela metade. Com o app fechado, abre a `url`.
+* `pushsubscriptionchange` sem a inscrição antiga (nem todo navegador a entrega) busca a chave
+  pública em `GET /api/notifications`. Sem sessão, não faz nada.
+* Push com mensagem ilegível mostra um aviso genérico: push sem notificação pode custar a
+  permissão.
+* No Chrome do Android, a faixa automática de instalação deixa de aparecer (o botão a substitui); o
+  menu do navegador continua oferecendo a instalação.
+
+⚠️ **Para a parte C:** se o `POST` do `pushsubscriptionchange` falhar (sem rede, sessão vencida), o
+service worker não tenta de novo. A tela deve reenviar a inscrição do aparelho ao abrir; o `POST` é
+idempotente.
+
+**Conferido no Chromium (Playwright), build de produção com `VITE_API_BASE_URL=/api`**, num servidor
+local que aplica os `headers` do `vercel.json` e imita o rewrite, com API falsa: service worker ativo;
+manifesto sem erro e `Page.getInstallabilityErrors` vazio; `beforeinstallprompt` disparado; cache só
+com os dois arquivos depois de navegar logado; aviso de versão sem recarregar sozinho, com botão de
+44 px; push entregue pelo navegador vira notificação; servidor derrubado mostra "Sem conexão" e
+"Tentar de novo" volta à tela pedida.
+
+**Não conferido**
+
+* Nada num aparelho real: instalação no Android e no iPhone, recorte do ícone, silhueta na barra de
+  status, cor da barra do sistema.
+* O toque na notificação e o `pushsubscriptionchange` só têm teste com `self` falso.
+* A volta automática da tela sem conexão com o evento `online` real (modo avião); na conferência, o
+  evento foi disparado pelo roteiro.
+* Os cabeçalhos servidos pela própria Vercel.
+
 ### Parte B — backend
 
 ### Parte C — tela

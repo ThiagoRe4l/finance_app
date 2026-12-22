@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
 import { AuthGate } from "@/components/auth/AuthGate.tsx";
+import { PwaLifecycle } from "@/components/pwa/PwaLifecycle.tsx";
 
 import appCss from "../styles.css?url";
 
@@ -58,6 +59,12 @@ export const Route = createRootRoute({
           "Organize suas finanças pessoais com clareza: dashboard, categorias, parcelamentos e fluxo mensal.",
       },
       { name: "author", content: "Fisco" },
+      // App instalado (PWA-3): a barra do sistema na cor da barra superior e,
+      // no iPhone, janela própria com o nome curto embaixo do ícone.
+      { name: "theme-color", content: "#F1EDE3" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Fisco" },
       {
         property: "og:title",
         content: "Fisco — Organizador Financeiro Pessoal",
@@ -79,6 +86,7 @@ export const Route = createRootRoute({
       { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       {
         rel: "preconnect",
@@ -158,6 +166,8 @@ function RootComponent() {
           top: "calc(env(safe-area-inset-top) + var(--app-topbar-height, 0px) + 16px)",
         }}
       />
+      {/* Fora do AuthGate: vale também na tela de login. */}
+      <PwaLifecycle enabled={import.meta.env.PROD} />
       {/*
         Gate de autenticação (D-Auth-6). Envolve o `Outlet`, então as 5 telas
         herdam a proteção sem cada rota precisar lembrar — adicionar uma rota

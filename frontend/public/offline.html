@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#F6F3EC" />
+    <title>Sem conexão — Fisco</title>
+    <!--
+      Guardada no aparelho pelo sw.js. Só pode usar arquivo da lista
+      OFFLINE_FILES dele; por isso o estilo é todo daqui e a fonte é a do
+      sistema. Mudou algo aqui? O nome do cache no sw.js muda junto.
+    -->
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        box-sizing: border-box;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        background: #f6f3ec;
+        color: #14222b;
+        font-family: Inter, system-ui, sans-serif;
+      }
+      h1 {
+        margin: 24px 0 8px;
+        font:
+          600 28px/1.2 Fraunces,
+          Georgia,
+          serif;
+      }
+      p {
+        margin: 0 0 24px;
+        max-width: 32ch;
+        line-height: 1.5;
+        color: #5b6670;
+      }
+      button {
+        min-height: 44px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 12px;
+        background: #26404f;
+        color: #faf8f5;
+        font:
+          600 16px/1 Inter,
+          system-ui,
+          sans-serif;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 3px solid #26404f;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="/icon-192.png" alt="" width="72" height="72" />
+    <h1>Sem conexão</h1>
+    <p>
+      O Fisco precisa de internet para mostrar seus dados. Eles não ficam
+      guardados neste aparelho.
+    </p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+    <script>
+      // O endereço continua o da tela pedida: recarregar leva a ela.
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>
