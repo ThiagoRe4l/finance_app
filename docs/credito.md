@@ -50,7 +50,10 @@ transação. O código atual ignora a coluna, então aplicar antes é seguro.
 
 ✅ **Etapa 1 implementada em 22/12/2026**, com os 19 testes aprovados antes: migration
 `c4e8b2d7f135`, `newest_first()` em `routers/transactions.py` (a ordem da lista e dos recentes, uma
-fonte só) e a rota da CR-3. ⚠️ Ainda **não publicada**: falta aplicar a migration no Neon.
+fonte só) e a rota da CR-3.
+✅ **Migration aplicada em produção em 22/12/2026**, autorizada pelo usuário: branch
+`backup-pre-credito-2026-12-22`, ensaio em outro branch, e o SQL do `alembic upgrade --sql` numa
+transação só. 133 transações antes e depois, conteúdo idêntico. Sem `pg_dump` (só coluna nula).
 Até a etapa 3, a deduplicação da importação compara por `date` e não reconhece uma compra que já
 virou crédito; por isso as três etapas são publicadas juntas.
 

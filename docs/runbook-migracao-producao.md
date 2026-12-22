@@ -1,6 +1,6 @@
 # Runbook: aplicar a migration de assinaturas no Neon (produção)
 
-> **22/12/2026: próxima migration, `c4e8b2d7f135`** (`transactions.purchase_date`, `docs/credito.md`).
+> **`c4e8b2d7f135` aplicada em 22/12/2026** (`transactions.purchase_date`, `docs/credito.md`).
 > Mesmo roteiro, com duas diferenças: `alembic heads` mostra `c4e8b2d7f135`, `alembic current` deve
 > mostrar `a8d3f5c1b9e7`, e ela roda **antes** do deploy (o código publicado ignora a coluna).
 
