@@ -39,6 +39,7 @@ D-Tenant-7.
 | `docs/periodos.md` | 🗓️ Períodos — filtro por página | ao mexer no filtro de período, em `?period=`, na projeção de mês futuro ou em `/periods/range` |
 | `docs/credito.md` | 💳 Débito ou crédito na transação | ao mexer em `purchase_date`, no vencimento da fatura ou no que `transactions.date` significa |
 | `docs/importacao-fatura.md` | 📄 Importação de fatura em PDF | ao mexer na importação de fatura (PDF, CSV, OFX, Excel, TXT), nos leitores ou na deduplicação |
+| `docs/pwa-notificacoes.md` | 📲 PWA e notificações | ao mexer no service worker, no manifesto, nos lembretes, no cron ou nas chaves de push |
 | `docs/tema.md` | 📒 Tema — Caderno (e o histórico da paleta 60 · 30 · 10) | ao mexer em cor, token do `styles.css`, menu ou fonte |
 | `docs/ux-leis.md` | 🧠 Leis da UX — otimização de design | antes de mexer no Dashboard, no formulário de transação ou em estado vazio/feedback |
 | `docs/produto.md` | 🎯 Produto — princípios e requisitos originais (ex-`GEMINI.md`) | ao propor feature nova, para checar contra os requisitos de origem |

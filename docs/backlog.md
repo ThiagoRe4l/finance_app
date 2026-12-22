@@ -11,7 +11,7 @@ decisão registrada, teste vermelho, implementação.
 | Vitest para teste de componente | "Testes do frontend: runner nativo do Node" |
 | SSR sem benefício → virar SPA estático | "🚢 Deploy → D-Deploy-1", e item 0.2 abaixo |
 | Playwright medindo overflow em 360 px | "📱 Mobile-first → M-7"; defeito real em "Pendências da validação da fatia 1c" |
-| PWA (manifest, instalável) | "📱 Mobile-first → M-8" |
+| ~~PWA (manifest, instalável)~~ — decidido em 22/12/2026 | `docs/pwa-notificacoes.md` |
 | ✅ Resolvido em 12/11/2026 (M-15): Ações da tabela de Transações só no hover: invisíveis em tablet na horizontal sem mouse; avaliar `hover: hover` | "📱 Mobile-first → M-12" (decisões da 2b) |
 | ✅ Resolvido em 12/11/2026 (M-15): Dashboard de 1024 a 1535 px: cartões de métrica com ~100 a ~164 px úteis, o pior caso estoura (numa linha só, com o `whitespace-nowrap` da 3a); candidato `lg:grid-cols-2 2xl:grid-cols-4`; medir antes de decidir. **Desde a M-14 (11/11/2026) vale também para os totais de Parcelamentos e Relatórios** (`lg:grid-cols-3`, de 1024 a ~1150 px) | "📱 Mobile-first → M-13" e "M-14" |
 | ✅ Corrigido em 11/11/2026: cor do valor nos cartões de métrica com percentual `null` caía em verde | aqui, "Cor do valor nos cartões de métrica" |

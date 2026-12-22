@@ -1,0 +1,102 @@
+## 📲 PWA e notificações
+
+**Decidido em 22/12/2026, antes da implementação**, com o plano aprovado pelo usuário. Substitui a
+M-8 (`docs/mobile-first.md`), que deixava o PWA fora de escopo. Modelo: o app de viagens do usuário
+(Web Push com VAPID e um cron diário da Vercel). A aprovação dos testes foi **delegada** nesta data
+("pode começar todas as etapas"): cada parte escreve o teste antes, vê o vermelho pelo motivo certo
+e segue. **Não foram delegados:** migration em produção, variáveis na Vercel e publicação na `main`.
+
+Três partes em paralelo, cada uma numa sessão e numa branch: **A** app instalável, **B** backend
+das notificações, **C** tela. O contrato abaixo é o que as liga.
+
+### PWA-1: o service worker não guarda dado nenhum
+
+O risco apontado na M-8 era cache de dado financeiro. O `public/sw.js` guarda **só** a página
+`/offline.html` e os ícones que ela usa. `/api/` nunca é interceptado; navegação vai à rede e cai em
+`/offline.html` sem conexão; o resto segue direto (os assets com hash já têm cache HTTP imutável).
+*Descartado:* guardar o shell e os assets, como no app de viagens. Sem dado, o app aberto offline só
+mostraria erro. O registro só acontece em build de produção.
+
+### PWA-2: aviso de versão nova pela página, não pelo service worker
+
+Ao voltar para o primeiro plano, o app busca `/` sem cache e compara os scripts de `/assets/` com os
+que carregou; se mudaram, um aviso oferece "Atualizar". Nunca recarrega sozinho: haveria formulário
+aberto. *Descartado:* o aviso por troca do `sw.js`, que só aparece quando alguém lembra de subir a
+versão à mão.
+
+### PWA-3: manifesto e ícones
+
+`public/manifest.webmanifest` (`id`, `start_url` e `scope` = `/`, `display: standalone`, pt-BR),
+ícones PNG de 192 e 512, um `maskable` de 512 e um `badge` monocromático de 72, todos no desenho da
+M-17. `sw.js` e manifesto saem com `Cache-Control: no-cache` (`frontend/vercel.json`).
+
+### N-1: o que é enviado, e quando
+
+* **Fim do mês:** no último dia do mês, sobre o mês que termina. Ligado por padrão.
+* **Fechamento da fatura:** no dia informado pelo usuário (1 a 31; em mês mais curto, o último dia).
+  O app só conhece o vencimento, então sem dia informado não há aviso. **Um dia por pessoa**, não por
+  cartão.
+* Os dois no mesmo dia = **uma** notificação. **Nenhum valor nem título de lançamento** no texto: ele
+  aparece na tela bloqueada.
+* Hoje = data em UTC-3 fixo (o Brasil não tem horário de verão; dispensa `tzdata` no Windows).
+* Cron em `backend/vercel.json`, `0 22 * * *` UTC. No plano Hobby é uma vez por dia e o disparo cai
+  em qualquer minuto da hora: das 19h às 20h de Brasília. ⚠️ O arquivo leva **só** `crons`: `rewrites`
+  ali derruba toda rota (`backend/VERCEL.md`).
+
+### N-2: tabelas
+
+* `notification_preferences`: `owner_id` único (CASCADE), `month_end` (padrão verdadeiro),
+  `closing_day` (nulo = desligado; CHECK 1–31). Sem linha = padrões. **O GET não grava.**
+* `push_subscriptions`: `owner_id` (CASCADE), `endpoint` único **global**, `p256dh`, `auth`,
+  `created_at`, `last_sent_on`. O mesmo aparelho que entra com outra conta **troca de dono**: senão
+  receberia os avisos das duas.
+* **Sem repetição:** a Vercel pode disparar o mesmo cron duas vezes. Antes de enviar, um `UPDATE`
+  condicional em `last_sent_on` reserva o dia; falha temporária devolve o valor anterior.
+* Resposta 404 ou 410 do serviço de push = inscrição morta, apagada.
+
+### N-3: contrato
+
+Todas em `/api`, com sessão, menos a do cron.
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `GET /notifications` | — | `{configured, public_key, month_end, closing_day, devices}` (`public_key` nulo se não configurado; `devices` = quantos aparelhos da pessoa) |
+| `PATCH /notifications` | `{month_end?, closing_day?}`; campo estranho ou dia fora de 1–31 = 422; `closing_day: null` desliga | igual ao GET |
+| `POST /notifications/devices` | `{endpoint, keys: {p256dh, auth}}` | 201, igual ao GET; repetir é idempotente; sem chaves no servidor = 503 |
+| `POST /notifications/devices/remove` | `{endpoint}` | 204, mesmo se não existir |
+| `POST /notifications/devices/test` | `{endpoint}` | 204; 404 aparelho não inscrito; 410 inscrição expirada (e apagada); 502 serviço fora; 503 sem chaves |
+| `GET /cron/notifications` | `Authorization: Bearer CRON_SECRET` | `{date, sent, skipped, removed, failed}`; sem segredo configurado ou errado = 401 |
+
+* `GET /cron/notifications?date=AAAA-MM-DD` é **simulação**: conta o que sairia, sem enviar nem gravar.
+* `endpoint` só `https` e só dos serviços conhecidos (`fcm.googleapis.com`, `*.push.services.mozilla.com`,
+  `*.push.apple.com`, `*.notify.windows.com`), senão 422: o servidor faz POST nesse endereço.
+* O cron envia só para quem continua na allowlist, e o erro de um aparelho não para os outros.
+* A resposta do cron não traz e-mail nem endpoint.
+* **Mensagem** (JSON do push): `{title, body, tag, url}`. `url` é caminho do próprio site.
+* **Service worker (parte A):** trata `push`, `notificationclick` (foca a janela aberta ou abre `url`,
+  nunca outra origem) e `pushsubscriptionchange` (inscreve de novo com a mesma chave e chama
+  `POST /api/notifications/devices` com o cookie).
+
+### N-4: chaves
+
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` e `CRON_SECRET`, só no projeto do **backend**.
+Sem elas a API sobe normalmente e responde "não configurado". Nunca no repositório.
+Envio com `pywebpush`, importado só na hora de enviar (cold start). *Descartado:* cifrar à mão com
+`cryptography`: criptografia própria sem necessidade.
+
+### N-5: tela
+
+Rota `/notificacoes`, aberta por um sino ao lado da conta (Sidebar e barra superior). Não entra na
+barra inferior, que já está cheia. Pedido de permissão só no toque em "Ativar neste aparelho". Estados:
+sem suporte, iPhone fora da tela inicial (explica como instalar), bloqueado, desativado, ativo,
+servidor sem chaves.
+
+**Fora:** fechamento por cartão, uso offline, outros lembretes.
+
+---
+
+### Parte A — app instalável
+
+### Parte B — backend
+
+### Parte C — tela

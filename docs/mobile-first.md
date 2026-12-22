@@ -163,6 +163,8 @@ real em SQLite no job, com sessão emitida pelo segredo de desenvolvimento (o `A
 
 ### M-8: PWA fora de escopo
 
+⚠️ **Superado em 22/12/2026** por `docs/pwa-notificacoes.md` (PWA-1 responde ao risco abaixo).
+
 Manifest e ícones são baratos; o risco é o *service worker*: cache de dado financeiro com
 cookie de sessão e SSR é a mesma classe de problema do `queryClient.clear()` no logout.
 `viewport-fit=cover` e `lang="pt-BR"` entram na fatia 1a como pré-requisitos da barra inferior,
