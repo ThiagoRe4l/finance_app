@@ -49,13 +49,13 @@ def message_for(
 
     if ends and closes:
         title = f"Fim de {month} e fechamento da fatura"
-        body = "Confira se os lançamentos do mês e as compras no crédito estão no Fisco."
+        body = "Cadastre o que falta do mês e importe a fatura ou confira as compras no crédito."
     elif ends:
         title = f"Fim de {month}"
-        body = "Confira se todos os lançamentos do mês estão no Fisco."
+        body = "Cadastre o que falta do mês."
     elif closes:
         title = "Fechamento da fatura"
-        body = "Confira se as compras no crédito estão no Fisco."
+        body = "Importe a fatura ou confira as compras no crédito."
     else:
         return None
 

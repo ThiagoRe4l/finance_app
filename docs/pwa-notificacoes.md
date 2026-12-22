@@ -224,6 +224,13 @@ curl -s -H "Authorization: Bearer $CRON_SECRET" \
    Esperado: `{"date":"2026-12-31","sent":N,...}`, com N = aparelhos inscritos. `Não autorizado.` = o
    segredo não bate ou o deploy é anterior a ele.
 
+### Integração (22/12/2026)
+
+As três partes juntas, conferidas no Chromium sobre o build de produção, com a API e um SQLite reais
+(só a inscrição do navegador simulada): ativar, gravar o dia 31, cron sem segredo (401), simulação em
+31/12, 28/02 e 30/01, troca de conta no mesmo navegador, cache só com os dois arquivos e tela sem
+conexão. O texto dos lembretes voltou ao aprovado pelo usuário ("Cadastre o que falta do mês").
+
 ### Parte C — tela
 
 **Decidido em 22/12/2026, antes da implementação**, no que a N-5 deixava em aberto. Sem mudança no
