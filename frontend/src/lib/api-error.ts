@@ -26,3 +26,12 @@ export function errorMessage(body: unknown, fallback: string): string {
 
   return fallback;
 }
+
+/** Erro da API com o status HTTP, para quem precisa distinguir 404 de 503. */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, _status: number) {
+    super(message);
+    this.status = 0;
+  }
+}
