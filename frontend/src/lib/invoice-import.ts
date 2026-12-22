@@ -35,7 +35,11 @@ export interface InvoicePreviewItem {
   installment_match: InstallmentMatch | null;
 }
 
+export type InvoiceFormat =
+  "pdf" | "csv" | "ofx" | "xlsx" | "xls" | "html" | "txt";
+
 export interface InvoicePreview {
+  format: InvoiceFormat;
   bank: InvoiceBank;
   lines_read: number;
   items: InvoicePreviewItem[];
@@ -86,6 +90,18 @@ export function invoicePreviewPath(dueDate: string, accountId: number): string {
     account_id: String(accountId),
   });
   return `/imports/invoice/preview?${query.toString()}`;
+}
+
+/** D-Import-11: o Nubank põe o vencimento no nome ("Nubank_2027-01-10.csv").
+ * `null` se não há data, ou se ela não existe no calendário. */
+export function dueDateFromFileName(name: string): string | null {
+  const iso = /(?:^|\D)(20\d{2}-\d{2}-\d{2})(?:\D|$)/.exec(name)?.[1];
+  if (!iso) return null;
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  // 31/02 vira março no `Date`: a volta para texto denuncia.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso)
+    ? iso
+    : null;
 }
 
 /** Começa com o que a API sugeriu: seleção (falsa para pagamento e
@@ -190,8 +206,10 @@ const BANK_NAMES: Record<Exclude<InvoiceBank, "generic">, string> = {
   mercado_pago: "Mercado Pago",
 };
 
-/** D-Import-7: os três leitores seguem o formato público, sem fatura real. */
-export function bankLabel(bank: InvoiceBank): string {
+/** D-Import-7: os leitores seguem o formato público, sem fatura real — menos o
+ * CSV do Nubank, conferido com um arquivo de verdade (Fase 3). */
+export function bankLabel(bank: InvoiceBank, format?: InvoiceFormat): string {
   if (bank === "generic") return "Banco não reconhecido: leitor genérico";
+  if (bank === "nubank" && format === "csv") return "Fatura do Nubank";
   return `Fatura do ${BANK_NAMES[bank]} (leitor ainda não verificado com fatura real)`;
 }

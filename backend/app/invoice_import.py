@@ -1,4 +1,6 @@
-"""Leitura de fatura em PDF — funções puras, sem banco.
+"""Leitura de fatura por linha de texto (PDF e TXT) — funções puras, sem banco.
+
+Os outros formatos ficam em `invoice_files.py`, que decide qual leitor usar.
 
 Decisões em `docs/importacao-fatura.md` (D-Import-2, -3 e -5). O parser é
 **genérico** (v1): reconhece a linha `DATA DESCRIÇÃO VALOR` comum às faturas de
@@ -52,6 +54,17 @@ _INSTALLMENT = re.compile(
 def _installment_numbers(match: "re.Match[str]") -> tuple[int, int]:
     groups = match.groups()
     return int(groups[0] or groups[2]), int(groups[1] or groups[3])
+
+
+def installment_hint(title: str) -> Optional[Tuple[int, int]]:
+    """(k, N) da parcela no fim da descrição, ou `None`."""
+    match = _INSTALLMENT.search(title)
+    if not match:
+        return None
+    current, total = _installment_numbers(match)
+    return (current, total) if 1 <= current <= total else None
+
+
 # Onde uma segunda coluna do Itaú pode começar: " DD/MM " no meio da linha.
 _COLUMN_START = re.compile(r"(?<=\s)\d{2}/\d{2}(?=\s)")
 
@@ -83,7 +96,14 @@ def installment_base_title(title: str) -> str:
     "MAGAZINE LUIZA"), para casar a linha com o parcelamento (D-Import-8)."""
     base = _INSTALLMENT.sub("", title)
     return _TRAILING_SEPARATOR.sub("", base).strip()
+
+
 _PAYMENT = re.compile(r"\b(pagamento|pgto)\b", re.IGNORECASE)
+
+
+def is_payment_title(title: str) -> bool:
+    """Pagamento da fatura: não é despesa (D-Import-3)."""
+    return bool(_PAYMENT.search(title))
 
 
 # Limites de trabalho (revisão de segurança, 12/11/2026). Uma fatura de cartão
@@ -126,6 +146,10 @@ def extract_text(pdf: bytes) -> str:
 
     try:
         reader = PdfReader(io.BytesIO(pdf))
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise InvoiceUnreadable(
+                "O PDF está protegido por senha. Salve uma cópia sem senha e envie de novo."
+            )
         if len(reader.pages) > MAX_PAGES:
             raise InvoiceUnreadable(
                 f"O PDF tem mais de {MAX_PAGES} páginas — não parece uma fatura."
@@ -154,7 +178,7 @@ def extract_text(pdf: bytes) -> str:
     return text
 
 
-def _year_for(month: int, due: datetime.date) -> int:
+def year_for(month: int, due: datetime.date) -> int:
     """Mês depois do vencimento é do ano anterior (fatura de janeiro com
     compra de dezembro)."""
     return due.year - 1 if month > due.month else due.year
@@ -179,12 +203,7 @@ def _parse_line(line: str, due_date: datetime.date, bank: str) -> Optional[Parse
     if not title or amount <= 0:
         return None
 
-    hint = None
-    installment = _INSTALLMENT.search(title)
-    if installment:
-        current, total = _installment_numbers(installment)
-        if 1 <= current <= total:
-            hint = (current, total)
+    hint = installment_hint(title)
 
     if hint is not None:
         # D-Import-5: a parcela é cobrada nesta fatura. A data da compra nem é
@@ -198,7 +217,7 @@ def _parse_line(line: str, due_date: datetime.date, bank: str) -> Optional[Parse
             month = MONTHS.get(match.group("m2").casefold(), 0)
         if not 1 <= month <= 12:
             return None
-        year = int(match.group("y1")) if match.group("y1") else _year_for(month, due_date)
+        year = int(match.group("y1")) if match.group("y1") else year_for(month, due_date)
         try:
             date = datetime.date(year, month, day)
         except ValueError:
@@ -210,7 +229,7 @@ def _parse_line(line: str, due_date: datetime.date, bank: str) -> Optional[Parse
         amount=amount,
         type="ENTRADA" if (match.group("s1") or match.group("s2") or match.group("s3")) else "SAÍDA",
         installment_hint=hint,
-        is_payment=bool(_PAYMENT.search(title)),
+        is_payment=is_payment_title(title),
     )
 
 

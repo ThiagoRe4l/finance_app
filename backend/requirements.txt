@@ -34,3 +34,9 @@ pyjwt[crypto]==2.15.1
 # do próprio import, que só acontece na rota de importação. Pinada na 6.21.4
 # (28/10/2026): a 7.0 tinha menos de duas semanas quando entrou.
 pypdf==6.21.4
+
+# Fatura em Excel (docs/importacao-fatura.md → D-Import-9). Puras Python; só são
+# importadas quando o arquivo é planilha. `xlrd` lê o .xls antigo, que o
+# `openpyxl` não lê.
+openpyxl==3.1.5
+xlrd==2.0.2

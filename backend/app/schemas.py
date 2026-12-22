@@ -523,8 +523,9 @@ class InvoicePreviewItem(BaseModel):
 
 
 class InvoicePreview(BaseModel):
+    format: str = Field(..., description="pdf, csv, ofx, xlsx, xls, html ou txt (D-Import-9)")
     bank: str = Field(..., description="itau, nubank, mercado_pago ou generic (D-Import-7)")
-    lines_read: int = Field(..., description="Linhas de texto lidas no PDF")
+    lines_read: int = Field(..., description="Linhas com conteúdo lidas no arquivo (no OFX, lançamentos)")
     items: List[InvoicePreviewItem]
 
 

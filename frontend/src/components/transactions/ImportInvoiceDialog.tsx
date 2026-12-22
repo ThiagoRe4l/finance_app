@@ -34,6 +34,7 @@ import {
   bankLabel,
   buildConfirmPayload,
   canCreateInstallment,
+  dueDateFromFileName,
   importResultMessage,
   initialRows,
   invoicePreviewPath,
@@ -48,12 +49,12 @@ interface Account {
 }
 
 /** O mesmo teto do backend (D-Import-2): falha aqui antes de subir 4 MB. */
-const MAX_PDF_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 /**
- * Importar fatura em PDF — `docs/importacao-fatura.md`.
+ * Importar fatura (PDF, CSV, OFX, Excel, TXT) — `docs/importacao-fatura.md`.
  *
- * Duas etapas (D-Import-1): ler o PDF (nada é gravado) e revisar as linhas —
+ * Duas etapas (D-Import-1): ler o arquivo (nada é gravado) e revisar as linhas —
  * marcar, escolher categoria — antes de importar. Pagamento da fatura e
  * duplicada já vêm desmarcados pela API.
  *
@@ -95,7 +96,7 @@ export function ImportInvoiceDialog({
       apiFetch<InvoicePreview>(invoicePreviewPath(dueDate, accountId!), {
         method: "POST",
         body: file!,
-        headers: { "Content-Type": "application/pdf" },
+        headers: { "Content-Type": "application/octet-stream" },
       }),
     onSuccess: (data) => {
       setPreview(data);
@@ -124,14 +125,20 @@ export function ImportInvoiceDialog({
     onError: (error: Error) => toast.error(error.message),
   });
 
+  function handleFile(chosen: File | null) {
+    setFile(chosen);
+    const fromName = chosen && dueDateFromFileName(chosen.name);
+    if (fromName) setDueDate(fromName);
+  }
+
   function handleRead(event: React.FormEvent) {
     event.preventDefault();
     if (!file) {
-      toast.error("Escolha o PDF da fatura.");
+      toast.error("Escolha o arquivo da fatura.");
       return;
     }
-    if (file.size > MAX_PDF_BYTES) {
-      toast.error("O PDF passa de 4 MB.");
+    if (file.size > MAX_FILE_BYTES) {
+      toast.error("O arquivo passa de 4 MB.");
       return;
     }
     if (accountId === undefined) {
@@ -186,8 +193,8 @@ export function ImportInvoiceDialog({
           </DialogTitle>
           <DialogDescription>
             {preview === null
-              ? "O PDF é lido e descartado: nada é gravado antes da sua revisão."
-              : `${bankLabel(preview.bank)}. ${preview.items.length} lançamento(s) reconhecido(s) em ${preview.lines_read} linha(s) lida(s). Revise antes de importar.`}
+              ? "O arquivo é lido e descartado: nada é gravado antes da sua revisão."
+              : `${bankLabel(preview.bank, preview.format)}. ${preview.items.length} lançamento(s) reconhecido(s) em ${preview.lines_read} linha(s) lida(s). Revise antes de importar.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -198,14 +205,17 @@ export function ImportInvoiceDialog({
             className="grid gap-5 py-6 min-h-0 flex-1 overflow-y-auto -mx-1 px-1"
           >
             <div className="grid gap-2">
-              <Label htmlFor="invoice-file">Fatura em PDF</Label>
+              <Label htmlFor="invoice-file">Arquivo da fatura</Label>
               <Input
                 id="invoice-file"
                 type="file"
-                accept="application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                // Sem `accept` (D-Import-12): o celular deixaria o .ofx cinza.
+                onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
                 className="h-11 sm:h-9"
               />
+              <p className="text-xs text-muted-foreground">
+                PDF, CSV, OFX, Excel ou TXT, até 4 MB.
+              </p>
             </div>
             <div className="grid gap-2">
               <Label>Vencimento da fatura</Label>
@@ -242,8 +252,8 @@ export function ImportInvoiceDialog({
           </form>
         ) : preview.items.length === 0 ? (
           <div className="py-10 text-center text-sm text-muted-foreground">
-            Nenhum lançamento reconhecido nesta fatura. O leitor ainda é
-            genérico: envie um exemplo do seu banco para ele aprender o formato.
+            Nenhum lançamento reconhecido nesta fatura. Se o banco oferecer,
+            tente baixar em outro formato (CSV ou OFX).
           </div>
         ) : (
           <ul className="grid gap-3 py-4 min-h-0 flex-1 overflow-y-auto -mx-1 px-1">
@@ -339,7 +349,7 @@ export function ImportInvoiceDialog({
               variant="outline"
               onClick={() => {
                 // O campo de arquivo volta vazio; o estado tem que acompanhar,
-                // senão "Ler fatura" relê o PDF anterior sem avisar.
+                // senão "Ler fatura" relê o arquivo anterior sem avisar.
                 setPreview(null);
                 setFile(null);
               }}

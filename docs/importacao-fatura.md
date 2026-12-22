@@ -242,3 +242,16 @@ linha anonimizada, como na Fase 2.
 
 **Impacto no contrato:** o `preview` aceita `application/octet-stream` e a resposta ganha
 `format` (`pdf`, `csv`, `ofx`, `xlsx`, `xls`, `html`, `txt`). `confirm` não muda. Sem migration.
+
+**Implementado em 22/12/2026**, com os testes aprovados antes pelo usuário:
+`app/invoice_files.py` (reconhecimento, tabela e OFX) ao lado de `invoice_import.py` (leitor de
+linhas). O CSV real do Nubank foi conferido fora do repositório: 44 de 44 lançamentos, sendo 11
+parcelas no vencimento e o pagamento desmarcado. Dois ajustes em teste durante a implementação: o
+XLSX sintético tinha um estilo inválido, e a comparação exata da resposta em `test_invoice_import.py`
+ganhou o `format`. Três testes da revisão foram escritos depois do código e estão rotulados.
+
+* **Planilha ou HTML sem as três colunas** → 422 próprio ("Não encontrei as colunas…"), porque o
+  formato foi reconhecido e o que falta é outra coisa.
+* **Valor que não cabe em `Numeric(12,2)`** e data fora de 1900–2200: a linha é ignorada.
+* **Várias abas** no Excel são lidas em sequência; uma aba que repita os lançamentos os repetiria
+  na revisão.

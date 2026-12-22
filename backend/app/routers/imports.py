@@ -1,7 +1,7 @@
-"""Importação de fatura em PDF — `docs/importacao-fatura.md`.
+"""Importação de fatura (PDF, CSV, OFX, Excel, TXT) — `docs/importacao-fatura.md`.
 
 Duas etapas (D-Import-1): `preview` lê e devolve as linhas, sem gravar;
-`confirm` grava as escolhidas, tudo ou nada. O PDF fica só em memória
+`confirm` grava as escolhidas, tudo ou nada. O arquivo fica só em memória
 (D-Import-2).
 """
 
@@ -18,18 +18,20 @@ from app import models, schemas
 from app import installment_service
 from app.invoice_import import (
     InvoiceUnreadable,
-    detect_bank,
     installment_base_title,
-    extract_text,
     normalize_title,
-    parse_invoice_text,
 )
+from app.invoice_files import parse_invoice_file
 from app.tenancy import owned_db, owner_id
 
 router = APIRouter(prefix="/imports", tags=["Imports"])
 
 #: Abaixo do limite de corpo da função serverless da Vercel (4,5 MB).
-MAX_PDF_BYTES = 4 * 1024 * 1024
+MAX_FILE_BYTES = 4 * 1024 * 1024
+
+#: D-Import-9: o formato sai do conteúdo; o `Content-Type` só barra o que o
+#: browser mandaria sem *preflight* (`text/plain`, formulário).
+ACCEPTED_CONTENT_TYPES = ("application/octet-stream", "application/pdf")
 
 DedupKey = tuple[datetime.date, str, Decimal, str]
 
@@ -122,18 +124,18 @@ def _category_by_title(db: Session) -> dict[str, int]:
     return suggestions
 
 
-async def _read_pdf_body(request: Request) -> bytes:
+async def _read_body(request: Request) -> bytes:
     """O corpo, lido em pedaços até o teto de 4 MB (revisão de segurança,
     12/11/2026). `Content-Length` declarado acima do teto é recusado sem ler
     nada; sem o cabeçalho (chunked), a leitura para no primeiro byte a mais."""
     declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > MAX_PDF_BYTES:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="O PDF passa de 4 MB.")
+    if declared is not None and declared.isdigit() and int(declared) > MAX_FILE_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="O arquivo passa de 4 MB.")
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
-        if len(body) > MAX_PDF_BYTES:
-            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="O PDF passa de 4 MB.")
+        if len(body) > MAX_FILE_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="O arquivo passa de 4 MB.")
     return bytes(body)
 
 
@@ -143,7 +145,10 @@ async def _read_pdf_body(request: Request) -> bytes:
     openapi_extra={
         "requestBody": {
             "required": True,
-            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+            "content": {
+                content_type: {"schema": {"type": "string", "format": "binary"}}
+                for content_type in ACCEPTED_CONTENT_TYPES
+            },
         }
     },
 )
@@ -155,28 +160,27 @@ async def preview_invoice(
 ):
     """Lê a fatura e devolve as linhas reconhecidas, **sem gravar nada**.
 
-    `async` só para ler o corpo com teto; o trabalho de banco e de PDF é
+    `async` só para ler o corpo com teto; o trabalho de banco e de arquivo é
     síncrono e vai para o threadpool, como nas rotas `def`."""
     content_type = request.headers.get("content-type") or ""
-    if content_type.split(";")[0].strip().lower() != "application/pdf":
+    if content_type.split(";")[0].strip().lower() not in ACCEPTED_CONTENT_TYPES:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Envie a fatura em PDF (Content-Type: application/pdf).",
+            detail="Envie o arquivo da fatura como application/octet-stream ou application/pdf.",
         )
-    pdf = await _read_pdf_body(request)
-    return await run_in_threadpool(_preview, pdf, due_date, account_id, db)
+    data = await _read_body(request)
+    return await run_in_threadpool(_preview, data, due_date, account_id, db)
 
 
-def _preview(pdf: bytes, due_date: datetime.date, account_id: int, db: Session) -> schemas.InvoicePreview:
+def _preview(data: bytes, due_date: datetime.date, account_id: int, db: Session) -> schemas.InvoicePreview:
     _account_or_404(db, account_id)
 
     try:
-        text = extract_text(pdf)
+        invoice = parse_invoice_file(data, due_date)
     except InvoiceUnreadable as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
-    bank = detect_bank(text)
-    entries = parse_invoice_text(text, due_date, bank=bank)
+    entries = invoice.entries
     existing = _existing_keys(db, account_id, (e.date for e in entries))
     suggestions = _category_by_title(db) if entries else {}
     scheduled = (
@@ -214,8 +218,9 @@ def _preview(pdf: bytes, due_date: datetime.date, account_id: int, db: Session) 
         ))
 
     return schemas.InvoicePreview(
-        bank=bank,
-        lines_read=len([line for line in text.splitlines() if line.strip()]),
+        format=invoice.format,
+        bank=invoice.bank,
+        lines_read=invoice.lines_read,
         items=items,
     )
 

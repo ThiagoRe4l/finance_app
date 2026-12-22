@@ -230,3 +230,23 @@ def test_more_than_5000_rows_is_422(client, default_account):
     response = send(client, default_account, text)
     assert response.status_code == 422
     assert "5.000" in response.json()["detail"]
+
+
+# --- Escritos **depois** da implementação (22/12/2026), na revisão -------------------
+
+
+def test_ofx_amount_with_three_decimals_is_not_thousands(client, default_account):
+    body = read(client, default_account, make_ofx([("20261215", "-12.500", "PADARIA")]))
+    assert money(body["items"][0]["amount"]) == Decimal("12.50")
+
+
+def test_password_protected_spreadsheet_says_so(client, default_account):
+    data = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "EncryptedPackage".encode("utf-16-le")
+    response = send(client, default_account, data)
+    assert response.status_code == 422
+    assert "senha" in response.json()["detail"]
+
+
+def test_amount_beyond_the_money_column_is_ignored_not_500(client, default_account):
+    body = read(client, default_account, f"date,title,amount\n2026-12-15,Loja,{'9' * 40}\n")
+    assert body["items"] == []
