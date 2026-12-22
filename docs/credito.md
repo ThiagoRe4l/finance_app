@@ -54,6 +54,25 @@ fonte só) e a rota da CR-3. ⚠️ Ainda **não publicada**: falta aplicar a mi
 Até a etapa 3, a deduplicação da importação compara por `date` e não reconhece uma compra que já
 virou crédito; por isso as três etapas são publicadas juntas.
 
+### CR-4: etapa 2 — formulário e lista (decidido em 22/12/2026, antes da implementação)
+
+* **Alternador "Débito | Crédito"** logo antes da data, só em **Saída**, abrindo em Débito. Entrada
+  no crédito (estorno) continua possível pela API e, se já for crédito, a edição mostra o alternador.
+  Some na parcela gerada, na cobrança de assinatura, na parte de despesa compartilhada, ao criar parcelamento e ao vincular a um: a data é a do vencimento da
+  parcela. *Descartado:* pôr em "Mais opções" — é escolha de toda compra no cartão.
+* **Débito:** um campo, "Data". **Crédito:** "Data da compra" e "Vencimento da fatura", este
+  preenchido pela CR-3 e editável. Ir para crédito leva a data para a compra; voltar para débito
+  devolve a data da compra a `date` (a API não faz isso sozinha).
+* A sugestão acompanha a data da compra **até o usuário escolher o vencimento**; daí em diante não o
+  sobrescreve. Crédito já salvo conta como escolhido. Sem sugestão (rede fora), o campo fica vazio e
+  salvar pede a data: nunca se inventa um vencimento.
+* **Payload:** `purchase_date` só vai no crédito; na edição, voltar para débito manda `null`. Débito
+  que continua débito não manda a chave (a despesa compartilhada só aceita `category_id`).
+* **Toast:** "Saída de R$ 50,00 salva na fatura de 10/01.", porque a compra não aparece no mês aberto.
+* **Lista e recentes do Dashboard:** a linha do crédito ganha "Compra 22/12 · fatura 10/01"; o grupo
+  do dia continua o do vencimento. `sortNewestFirst` repete no navegador a ordem da CR-2: sem isso
+  ela desfaria a do backend.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 
