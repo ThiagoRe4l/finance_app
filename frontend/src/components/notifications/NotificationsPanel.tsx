@@ -387,7 +387,7 @@ function PreferencesPanel({ config }: { config: NotificationConfig }) {
       <div className="mt-5 space-y-5">
         <PreferenceRow
           label="Fim do mês"
-          description="No último dia do mês, um lembrete para conferir como ele fechou."
+          description="No último dia do mês, um lembrete para cadastrar o que falta."
           checked={config.month_end}
           disabled={save.isPending}
           onChange={(month_end) => save.mutate({ month_end })}

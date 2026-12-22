@@ -288,12 +288,9 @@ export async function readDevice({
         ),
         device: "on",
       };
-    if (config.devices === 0)
-      return {
-        config: await server.register(devicePayload(sub)),
-        device: "on",
-      };
-    return { config, device: "on" };
+    // Sempre: a inscrição pode estar no nome de quem usou o app antes, e o
+    // contrato não diz se *este* aparelho está cadastrado. É idempotente.
+    return { config: await server.register(devicePayload(sub)), device: "on" };
   } catch {
     return { config, device: "error" };
   }

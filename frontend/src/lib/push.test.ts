@@ -344,7 +344,7 @@ test("estado: suporte, bloqueio, desativado e ativo", async () => {
   assert.equal(await read({ permission: "default" }), "off");
   assert.equal(await read({}), "off");
   assert.equal(await read({}, on), "on");
-  assert.deepEqual([...off.calls, ...on.calls], []);
+  assert.deepEqual(off.calls, []);
 });
 
 test("estado: sem service worker registrado é desativado, sem esperar", async () => {
@@ -356,13 +356,11 @@ test("estado: sem service worker registrado é desativado, sem esperar", async (
   assert.equal(r.device, "off");
 });
 
-test("estado: inscrito aqui e servidor sem aparelho nenhum reenvia", async () => {
+// O servidor pode ter este aparelho no nome de outra pessoa (troca de conta) ou
+// ter perdido o reenvio do service worker; `devices` não diz qual é qual.
+test("estado: inscrito aqui sempre reenvia, mesmo com aparelhos no servidor", async () => {
   const w = world({ subscribedWith: KEY });
-  const r = await readDevice({
-    ...base,
-    ...w,
-    config: { ...config, devices: 0 },
-  });
+  const r = await readDevice({ ...base, ...w });
   assert.deepEqual(w.calls, ["register https://push/1"]);
   assert.equal(r.device, "on");
   assert.equal(r.config.devices, 1);
@@ -382,11 +380,7 @@ test("estado: chave do servidor mudou, refaz a inscrição e tira a antiga", asy
 
 test("estado: reenvio que falha não derruba a tela nem cancela a inscrição", async () => {
   const w = world({ subscribedWith: KEY, registerError: new Error("x") });
-  const r = await readDevice({
-    ...base,
-    ...w,
-    config: { ...config, devices: 0 },
-  });
+  const r = await readDevice({ ...base, ...w });
   assert.equal(r.device, "error");
   assert.notEqual(w.subscription(), null);
 });

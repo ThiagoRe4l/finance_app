@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
+import { InstallButton } from "@/components/pwa/InstallButton";
 
 export const Route = createFileRoute("/notificacoes")({
   head: () => ({
@@ -25,7 +26,7 @@ function NotificacoesPage() {
         description="Lembretes para fechar o mês em dia. Nenhum valor aparece no aviso."
       />
       <div className="max-w-2xl space-y-6">
-        {/* Integração: o `InstallButton` (Parte A) entra aqui, no topo. */}
+        <InstallButton />
         <NotificationsPanel />
       </div>
     </AppShell>

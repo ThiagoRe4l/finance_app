@@ -378,6 +378,8 @@ frontend/src/
 │   ├── categories/      # formulário e exclusão de categoria
 │   ├── installments/    # formulário de parcelamento
 │   ├── layout/          # AppShell: Sidebar + <main> das 5 telas (M-9)
+│   ├── notifications/   # tela de notificações e o sino
+│   ├── pwa/             # service worker, aviso de versão nova, "Instalar app"
 │   ├── transactions/    # formulário e exclusão de transação
 │   ├── shared/          # BrandMark, CategorySelect, EmptyPeriod, FloatingActionButton, Leader, MoneyInput, MonthColumn, MonthScroller, PeriodFilter
 │   └── ui/              # Shadcn/UI — 46 arquivos, não editar à mão

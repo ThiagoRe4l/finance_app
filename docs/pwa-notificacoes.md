@@ -178,8 +178,7 @@ API e navegador simulados, em 12 estados: sem rolagem horizontal, barra inferior
 44 px abaixo de `lg`.
 
 * **Não testado:** push de verdade, em aparelho nenhum. Depende das partes A e B e das chaves.
-* **Falta na integração:** ligar o `InstallButton` no ponto marcado em `routes/notificacoes.tsx`.
-* ⚠️ **Troca de conta no mesmo navegador:** a tela só reenvia a inscrição quando a conta não tem
-  nenhum aparelho. Se a segunda conta já tem outro, a tela diz "Ativo", mas este aparelho continua
-  recebendo os avisos da primeira até alguém tocar em "Enviar teste" (o 404 corrige). O contrato não
-  diz se *este* aparelho está cadastrado; reenviar a cada abertura resolveria, sem mudar o contrato.
+* **Integração (22/12/2026):** `InstallButton` ligado no topo da tela. A inscrição passou a ser
+  reenviada **a cada abertura** da tela, não só com `devices = 0`: cobre a troca de conta no mesmo
+  navegador e o reenvio do service worker que falhou. Até a pessoa nova abrir a tela, o aparelho
+  continua recebendo os avisos da anterior (genéricos, sem valor).

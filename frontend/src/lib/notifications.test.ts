@@ -1,6 +1,7 @@
 /** Textos de erro da tela de notificações. Escrito antes da implementação. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { ApiError } from "./api-error.ts";
 import { notificationErrorMessage } from "./notifications.ts";
@@ -36,5 +37,15 @@ test("queda de rede não mostra 'Failed to fetch'", () => {
   assert.match(
     notificationErrorMessage(new TypeError("Failed to fetch")),
     /conexão/i,
+  );
+});
+
+test("integração: a tela oferece instalar o app e o texto fala em cadastrar", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../routes/notificacoes.tsx"), /<InstallButton \/>/);
+  assert.match(
+    read("../components/notifications/NotificationsPanel.tsx"),
+    /último dia do mês, um lembrete para cadastrar o que falta/,
   );
 });
