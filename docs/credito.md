@@ -77,6 +77,26 @@ virou crédito; por isso as três etapas são publicadas juntas.
 (Chromium, 360 e 1280 px, banco local): sem transbordo, e o segundo lançamento já sugere o dia da
 fatura do primeiro. Não conferida num aparelho.
 
+### CR-5: etapa 3 — importação da fatura (decidido em 22/12/2026, antes da implementação)
+
+* **`preview`:** compra comum e estorno vêm como crédito: `purchase_date` = dia da linha, `date` =
+  vencimento informado. Parcela segue só no vencimento e o pagamento da fatura no dia dele
+  (`purchase_date` nulo). Linha **depois** do vencimento informado fica como débito, na data dela.
+  ⚠️ Muda o sentido de `date` na resposta: antes era sempre o dia da linha.
+* **Duplicada (D-Import-4):** a comparação passa a usar o dia da compra,
+  `coalesce(purchase_date, date)`, dos dois lados. Casa com o que já é crédito e com o que ficou débito.
+* **`convert_transaction_id`** na linha: a transação que casou e ainda é **débito**. Nulo quando já é
+  crédito, parcela, cobrança de assinatura ou parte de despesa compartilhada.
+* **`confirm`** aceita `purchase_date` por linha (depois do vencimento, ou junto de parcelamento →
+  422) e **`to_credit: {due_date, transaction_ids}`**, na mesma transação de banco das linhas novas:
+  a data atual vira `purchase_date` e `due_date` vira `date`. Quem já é crédito é ignorado (clique
+  duplo); de outra conta ou dono, 404; compra depois do vencimento, parcela, assinatura ou despesa
+  compartilhada, 409. `items` pode vir vazio só com `to_credit`. A resposta ganha `converted`.
+* **Tela:** uma opção só, **desmarcada**: "Passar para crédito as N compras já lançadas como débito".
+  *Descartados:* converter sem perguntar (mudaria dado já lançado em silêncio) e uma caixa por linha
+  (dezenas de toques na fatura inteira).
+* Sem migration nova.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 

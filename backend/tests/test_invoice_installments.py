@@ -94,7 +94,7 @@ def test_confirm_can_create_the_installment_from_the_line(client, default_accoun
         "create_installment": True, "installment_current": 3, "installment_total": 10,
     }]})
     assert response.status_code == 201, response.text
-    assert response.json() == {"created": 1, "skipped_duplicates": 0}
+    assert response.json() == {"created": 1, "skipped_duplicates": 0, "converted": 0}
 
     installments = client.get("/api/installments").json()
     assert len(installments) == 1
@@ -204,8 +204,8 @@ def test_double_submit_of_create_installment_does_not_create_two(client, default
         "category_id": default_category["id"], "create_installment": True,
         "installment_current": 3, "installment_total": 10,
     }]}
-    assert client.post(CONFIRM, json=body).json() == {"created": 1, "skipped_duplicates": 0}
-    assert client.post(CONFIRM, json=body).json() == {"created": 0, "skipped_duplicates": 1}
+    assert client.post(CONFIRM, json=body).json() == {"created": 1, "skipped_duplicates": 0, "converted": 0}
+    assert client.post(CONFIRM, json=body).json() == {"created": 0, "skipped_duplicates": 1, "converted": 0}
     assert len(client.get("/api/installments").json()) == 1
 
 

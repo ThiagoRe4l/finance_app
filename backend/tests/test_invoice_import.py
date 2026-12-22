@@ -55,7 +55,7 @@ def test_preview_extracts_entries_without_persisting(client, default_account):
         "MAGAZINE LUIZA PARC 03/10",
     ]
     padaria = items[0]
-    assert padaria["date"] == "2026-11-10"
+    assert (padaria["purchase_date"], padaria["date"]) == ("2026-11-10", DUE)  # CR-5
     assert money(padaria["amount"]) == Decimal("12.50")
     assert padaria["type"] == "SAÍDA"
     assert padaria["selected"] is True
@@ -168,7 +168,7 @@ def test_confirm_creates_the_transactions(client, default_account, default_categ
     })
     response = client.post(CONFIRM, json=body)
     assert response.status_code == 201, response.text
-    assert response.json() == {"created": 2, "skipped_duplicates": 0}
+    assert response.json() == {"created": 2, "skipped_duplicates": 0, "converted": 0}
 
     rows = sorted(client.get("/api/transactions").json(), key=lambda t: t["date"])
     assert [(t["title"], t["type"], t["amount"]) for t in rows] == [
@@ -179,8 +179,8 @@ def test_confirm_creates_the_transactions(client, default_account, default_categ
 
 def test_confirm_skips_duplicates_again_on_the_server(client, default_account, default_category):
     body = confirm_body(default_account, default_category["id"])
-    assert client.post(CONFIRM, json=body).json() == {"created": 1, "skipped_duplicates": 0}
-    assert client.post(CONFIRM, json=body).json() == {"created": 0, "skipped_duplicates": 1}
+    assert client.post(CONFIRM, json=body).json() == {"created": 1, "skipped_duplicates": 0, "converted": 0}
+    assert client.post(CONFIRM, json=body).json() == {"created": 0, "skipped_duplicates": 1, "converted": 0}
     assert len(client.get("/api/transactions").json()) == 1
 
 
@@ -277,7 +277,7 @@ def test_confirm_skips_only_as_many_copies_as_already_exist(client, default_acco
     item = {"date": "2026-11-05", "title": "CAFE", "amount": "5.00", "type": "SAÍDA",
             "category_id": default_category["id"]}
     response = client.post(CONFIRM, json={"account_id": default_account, "items": [item, item]})
-    assert response.json() == {"created": 1, "skipped_duplicates": 1}
+    assert response.json() == {"created": 1, "skipped_duplicates": 1, "converted": 0}
 
 
 def test_confirm_honours_an_explicit_choice_to_import_a_duplicate(client, default_account, default_category):
@@ -286,7 +286,7 @@ def test_confirm_honours_an_explicit_choice_to_import_a_duplicate(client, defaul
     item = {"date": "2026-11-05", "title": "CAFE", "amount": "5.00", "type": "SAÍDA",
             "category_id": default_category["id"], "allow_duplicate": True}
     response = client.post(CONFIRM, json={"account_id": default_account, "items": [item]})
-    assert response.json() == {"created": 1, "skipped_duplicates": 0}
+    assert response.json() == {"created": 1, "skipped_duplicates": 0, "converted": 0}
 
 
 def test_preview_rejects_a_declared_oversized_body_before_reading_it(client, default_account):

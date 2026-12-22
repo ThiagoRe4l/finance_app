@@ -32,7 +32,8 @@ def read(client, account_id, body, due=DUE):
 
 
 def rows(body):
-    return [(i["date"], i["title"], money(i["amount"]), i["type"]) for i in body["items"]]
+    # O dia da linha: `purchase_date` no crédito, `date` no resto (CR-5).
+    return [(i["purchase_date"] or i["date"], i["title"], money(i["amount"]), i["type"]) for i in body["items"]]
 
 
 # --- CSV ---------------------------------------------------------------------
@@ -59,7 +60,7 @@ def test_csv_with_dot_decimal(client, default_account):
 
 def test_csv_keeps_the_year_of_the_file(client, default_account):
     body = read(client, default_account, "date,title,amount\n2025-11-30,Padaria,10.00\n")
-    assert body["items"][0]["date"] == "2025-11-30"
+    assert body["items"][0]["purchase_date"] == "2025-11-30"
 
 
 def test_semicolon_csv_with_summary_brl_column_and_installments(client, default_account):
@@ -87,7 +88,7 @@ def test_csv_bom_and_tab(client, default_account, prefix, sep):
 
 def test_date_without_year_uses_the_due_date(client, default_account):
     body = read(client, default_account, "Data;Descrição;Valor\n15/12;Padaria;10,00\n")
-    assert body["items"][0]["date"] == "2026-12-15"
+    assert body["items"][0]["purchase_date"] == "2026-12-15"
 
 
 @pytest.mark.parametrize(
