@@ -130,6 +130,20 @@ Desenho aprovado pelo usuário sobre protótipo. (A CR-6, listar a compra no mê
   `credit_later` > 0; fora de um mês único, "neste período". Mês só com `credit_later` **não** cai no
   estado vazio. Crédito em ardósia (`--primary`), débito em azul (`--chart-3`): o âmbar já é "Saídas".
 
+✅ **CR-7 implementada em 23/12/2026**, com os testes escritos e vistos vermelhos antes
+(`tests/test_payment_split.py`, `lib/payment-split.test.ts`, `PaymentSplit.test.tsx`).
+`payment_split()` em `app/period_aggregates.py`: `debit` é a subtração de `total_expenses`, então a
+igualdade vale por construção, e todo teste a confere de novo.
+* **Decidido na implementação:** período sem saída nenhuma (só `credit_later`) mostra "Nada saiu da
+  conta neste período." no lugar da barra e das linhas, com a frase embaixo; lado zerado continua na
+  tela, com R$ 0,00 e 0%. Sem espaço na linha, valor e percentual descem juntos (o padrão do
+  `MetricCard` ledger). Em "Últimas movimentações", Entradas e Saídas ficam lado a lado também de
+  1024 a 1279 px, porque o cartão ganhou a largura toda.
+* **Verificado:** suíte em SQLite (e em 31/12, 01/01 e 29/02) e em Postgres 16; no Chromium, com o
+  backend real, banco local e dados inventados de seis dígitos, a 320, 360, 768, 1024 e 1280 px, em
+  dezembro, janeiro e um mês só com `credit_later`: sem rolagem lateral e sem valor fora do cartão.
+* ⚠️ **Não verificado:** num aparelho real, nem com os dados de produção.
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 

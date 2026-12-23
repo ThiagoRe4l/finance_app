@@ -180,6 +180,10 @@ comprometida), metas, "Próximas cobranças". Cada um precisa de decisão de bac
 **Decidido antes da implementação**, a pedido do usuário ("organize os cards, fonts, estrutura
 conforme a proposta"). Só frontend, **sem impacto no contrato com o backend**.
 
+> ⚠️ **Linha (3) substituída em 23/12/2026 pela CR-7** (`docs/credito.md`): *Crédito e débito* e
+> *Distribuição de gastos* em metades (`lg:grid-cols-2`), e *Últimas movimentações* numa quarta
+> linha, na largura toda. No cartão novo, crédito é ardósia (`--primary`) e débito, `--chart-3`.
+
 **D-Tema-7: três linhas, na ordem da proposta.** (1) quatro indicadores — *Saldo atual*,
 *Entradas*, *Saídas*, *Economia* (antes: Saldo Total, Receitas, Despesas); (2) *Entradas e saídas*
 (2/3, o Fluxo Mensal) ao lado de *Recorrências* (1/3, extraída para `RecurringCard`, com o

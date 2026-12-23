@@ -317,3 +317,15 @@ sobra (nada sobra).
 
 **Impacto no contrato:** nenhum. O teto de 4 itens na barra inferior também folga o rótulo
 "Recorrente".
+
+---
+
+### 💳 Dashboard: `payment_split` (implementado em 23/12/2026)
+
+`GET /dashboard/summary` ganha `payment_split`, objeto com cinco strings `Decimal` de duas casas:
+`credit` (= `credit_purchases` + `credit_installments`), `debit` e `credit_later`. Segue o `?period=`
+e `credit + debit == total_expenses`. Aditivo, sem migration; a regra está na CR-7
+(`docs/credito.md`). No front: `PaymentSplitSummary` e `paymentShares` (`lib/dashboard.ts`, só o
+percentual), `periodPhrase` (`lib/period.ts`) e o cartão `components/dashboard/PaymentSplit.tsx`.
+`periodHasData` aceita `creditLater`, para o mês só com compra da próxima fatura não cair no
+`EmptyPeriod`.
