@@ -46,6 +46,7 @@ function order(): string[] {
     "<MetricCard",
     "<CashFlow",
     "<RecurringCard",
+    "<PaymentSplit",
     "<CategoryBars",
     "<Transactions",
   ]
@@ -57,11 +58,12 @@ function order(): string[] {
     });
 }
 
-test("ordem: indicadores → Fluxo → Recorrências → Distribuição → Movimentações", () => {
+test("ordem: indicadores → Fluxo → Recorrências → Crédito e débito → Distribuição → Movimentações", () => {
   assert.deepEqual(order(), [
     "<MetricCard",
     "<CashFlow",
     "<RecurringCard",
+    "<PaymentSplit",
     "<CategoryBars",
     "<Transactions",
   ]);
@@ -90,16 +92,39 @@ test("linha 2: Fluxo (2/3) e Recorrências (1/3), em lg:grid-cols-3", () => {
   assert.ok(classesIn(wrap).includes("lg:col-span-2"), wrap);
 });
 
-test("linha 3: Distribuição (5/12) e Movimentações (7/12), em lg:grid-cols-12", () => {
+// CR-7 (docs/credito.md): antes, Distribuição (5/12) e Movimentações (7/12).
+test("linha 3: Crédito e débito e Distribuição, metade cada, em lg:grid-cols-2", () => {
   const src = summary();
-  const section = sectionOf(src, "<CategoryBars");
-  assert.ok(classesIn(section).includes("lg:grid-cols-12"), section);
-  assert.equal(section, sectionOf(src, "<Transactions"));
+  const section = sectionOf(src, "<PaymentSplit");
+  for (const t of ["grid-cols-1", "lg:grid-cols-2"]) {
+    assert.ok(classesIn(section).includes(t), section);
+  }
+  const at = src.lastIndexOf("<section", src.indexOf("<PaymentSplit"));
+  const inside = src.slice(at, src.indexOf("</section>", at));
+  assert.match(inside, /<CategoryBars/);
+  assert.doesNotMatch(inside, /<Transactions/);
+});
+
+test("linha 4: Movimentações na largura toda, fora de qualquer grade", () => {
+  const src = summary();
+  const before = src.slice(0, src.indexOf("<Transactions"));
   assert.ok(
-    classesIn(wrapperOf(src, "<CategoryBars")).includes("lg:col-span-5"),
+    before.lastIndexOf("</section>") > before.lastIndexOf("<section"),
+    "Transactions ainda está dentro de uma <section>",
   );
-  assert.ok(
-    classesIn(wrapperOf(src, "<Transactions")).includes("lg:col-span-7"),
+  assert.doesNotMatch(src, /lg:col-span-[57]/);
+});
+
+test("LoadingState: o esqueleto tem as mesmas linhas do Summary", () => {
+  const src = fn(read(DASHBOARD), "LoadingState");
+  assert.match(src, /lg:grid-cols-2/);
+  assert.equal([...src.matchAll(/<Skeleton\b/g)].length, 6);
+});
+
+test("período só com compra para a próxima fatura não cai no EmptyPeriod", () => {
+  assert.match(
+    fn(read(DASHBOARD), "DashboardBody"),
+    /creditLater: data\.payment_split\.credit_later/,
   );
 });
 
@@ -142,6 +167,7 @@ const CARDS = [
   "../components/dashboard/CategoryBars.tsx",
   "../components/dashboard/Transactions.tsx",
   "../components/dashboard/RecurringCard.tsx",
+  "../components/dashboard/PaymentSplit.tsx",
 ];
 
 for (const file of CARDS) {
