@@ -136,4 +136,5 @@ def get_dashboard_summary(
         period=agg.period_info(chosen),
         projected_expenses=totals.projected,
         is_projection=agg.is_projection(chosen),
+        payment_split=agg.payment_split(db, chosen.start, chosen.end, total_expenses),
     )

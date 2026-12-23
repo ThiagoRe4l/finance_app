@@ -405,6 +405,18 @@ class MonthlyFlow(BaseModel):
     income: Decimal
     outcome: Decimal
 
+class PaymentSplit(BaseModel):
+    """Saídas do período por forma de pagamento (CR-7, `docs/credito.md`)."""
+    credit: Decimal = Field(..., description="credit_purchases + credit_installments")
+    credit_purchases: Decimal
+    credit_installments: Decimal
+    debit: Decimal = Field(..., description="total_expenses - credit; inclui assinatura e despesa compartilhada")
+    credit_later: Decimal = Field(
+        ...,
+        description="Comprado no crédito no período, com fatura depois dele. Fora de credit e de total_expenses",
+    )
+
+
 class DashboardSummary(BaseModel):
     total_balance: Decimal
     total_revenues: Decimal
@@ -427,6 +439,7 @@ class DashboardSummary(BaseModel):
     period: PeriodInfo
     projected_expenses: Decimal
     is_projection: bool
+    payment_split: PaymentSplit
 
 class CategoryReport(BaseModel):
     name: str

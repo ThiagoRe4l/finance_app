@@ -2296,6 +2296,9 @@
           "is_projection": {
             "type": "boolean",
             "title": "Is Projection"
+          },
+          "payment_split": {
+            "$ref": "#/components/schemas/PaymentSplit"
           }
         },
         "type": "object",
@@ -2314,7 +2317,8 @@
           "monthly_recurring_amount",
           "period",
           "projected_expenses",
-          "is_projection"
+          "is_projection",
+          "payment_split"
         ],
         "title": "DashboardSummary"
       },
@@ -3417,6 +3421,48 @@
           "email"
         ],
         "title": "Participant"
+      },
+      "PaymentSplit": {
+        "properties": {
+          "credit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Credit",
+            "description": "credit_purchases + credit_installments"
+          },
+          "credit_purchases": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Credit Purchases"
+          },
+          "credit_installments": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Credit Installments"
+          },
+          "debit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Debit",
+            "description": "total_expenses - credit; inclui assinatura e despesa compartilhada"
+          },
+          "credit_later": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Credit Later",
+            "description": "Comprado no crédito no período, com fatura depois dele. Fora de credit e de total_expenses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "credit",
+          "credit_purchases",
+          "credit_installments",
+          "debit",
+          "credit_later"
+        ],
+        "title": "PaymentSplit",
+        "description": "Saídas do período por forma de pagamento (CR-7, `docs/credito.md`)."
       },
       "PeriodInfo": {
         "properties": {

@@ -153,6 +153,14 @@ export function periodLabel(key: string): string {
   return `${MONTH_NAMES[month - 1]} de ${year}`;
 }
 
+/** O período no meio de uma frase: "em dezembro"; fora de um mês único, "neste período". */
+export function periodPhrase(key: string): string {
+  const month = MONTH_RE.exec(key);
+  return month
+    ? `em ${MONTH_NAMES[Number(month[2]) - 1].toLowerCase()}`
+    : "neste período";
+}
+
 /** Linha pequena acima do título da página. */
 export function periodEyebrow(
   key: string | undefined,
@@ -245,17 +253,20 @@ export function periodQuery(periodo: string | undefined): string {
 
 /**
  * O período tem algo para mostrar? Receita ou despesa diferente de zero, ou ao
- * menos um lançamento. Compara a string da API (`"0.00"`): a escala é do contrato
+ * menos um lançamento. Compra no crédito que só será cobrada depois (CR-7) também
+ * conta, embora não entre em nenhum dos três. Compara a string da API (`"0.00"`): a escala é do contrato
  * e o front não faz conta com dinheiro.
  */
 export function periodHasData(summary: {
   revenues: string;
   expenses: string;
   itemCount: number;
+  creditLater?: string;
 }): boolean {
   return (
     summary.revenues !== "0.00" ||
     summary.expenses !== "0.00" ||
-    summary.itemCount > 0
+    summary.itemCount > 0 ||
+    (summary.creditLater ?? "0.00") !== "0.00"
   );
 }

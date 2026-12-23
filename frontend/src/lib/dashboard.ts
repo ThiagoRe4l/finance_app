@@ -194,3 +194,34 @@ export function topDistribution<T>(
 ): { top: T[]; rest: T[] } {
   return { top: rows.slice(0, limit), rest: rows.slice(limit) };
 }
+
+/**
+ * Espelha `PaymentSplit` do backend (CR-7, `docs/credito.md`). `credit + debit`
+ * é `total_expenses`; `credit_later` fica fora dos dois.
+ */
+export interface PaymentSplitSummary {
+  credit: string;
+  credit_purchases: string;
+  credit_installments: string;
+  debit: string;
+  credit_later: string;
+}
+
+/**
+ * Participação de crédito e débito nas saídas, em inteiros que fecham em 100.
+ * `null` sem saída no período. Divisão entre dois valores da API, sem somar
+ * dinheiro (o precedente de `toDistribution`). Com os dois lados positivos, cada
+ * um fica entre 1 e 99: "0%" ao lado de um valor pareceria erro.
+ */
+export function paymentShares(
+  credit: string,
+  totalExpenses: string,
+): { credit: number; debit: number } | null {
+  const part = parseMoney(credit);
+  const total = parseMoney(totalExpenses);
+  if (total <= 0) return null;
+
+  let share = Math.round((part / total) * 100);
+  if (part > 0 && part < total) share = Math.min(99, Math.max(1, share));
+  return { credit: share, debit: 100 - share };
+}

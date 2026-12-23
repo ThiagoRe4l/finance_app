@@ -99,6 +99,35 @@ def period_totals(db: Session, start: datetime.date, end: datetime.date) -> Tota
     return Totals(revenues=total("ENTRADA"), expenses=total("SAÍDA") + projected, projected=projected)
 
 
+def payment_split(
+    db: Session, start: datetime.date, end: datetime.date, total_expenses: Decimal
+) -> schemas.PaymentSplit:
+    """Quanto saiu no crédito e no débito em `[start, end)` (CR-7, `docs/credito.md`).
+
+    `debit` é o que sobra de `total_expenses`, e não uma terceira consulta: assim
+    `credit + debit == total_expenses` vale por construção, com a assinatura
+    projetada (que não é linha) já do lado do débito.
+    """
+    Tx = models.Transaction
+
+    def outflow(*criteria) -> Decimal:
+        return db.query(func.sum(Tx.amount)).filter(Tx.type == "SAÍDA", *criteria).scalar() or ZERO
+
+    in_period = (Tx.date >= start, Tx.date < end)
+    # Parcela com `purchase_date` é parcela: contá-la nas duas somas dobraria o valor.
+    installments = outflow(*in_period, Tx.installment_id.isnot(None))
+    purchases = outflow(*in_period, Tx.installment_id.is_(None), Tx.purchase_date.isnot(None))
+    credit = purchases + installments
+    return schemas.PaymentSplit(
+        credit=credit,
+        credit_purchases=purchases,
+        credit_installments=installments,
+        debit=total_expenses - credit,
+        # Comprado no período e cobrado depois dele: fora de `total_expenses`.
+        credit_later=outflow(Tx.purchase_date >= start, Tx.purchase_date < end, Tx.date >= end),
+    )
+
+
 def monthly_flow(db: Session, months: List[tuple[int, int]]) -> List[schemas.MonthlyFlow]:
     """Uma barra por mês, com a projeção de assinatura somada às saídas."""
     first, _ = month_bounds(*months[0])

@@ -6,6 +6,7 @@ import { SavingsHero } from "@/components/dashboard/SavingsHero";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { CategoryBars } from "@/components/dashboard/CategoryBars";
+import { PaymentSplit } from "@/components/dashboard/PaymentSplit";
 import { RecurringCard } from "@/components/dashboard/RecurringCard";
 import { Transactions } from "@/components/dashboard/Transactions";
 import { CashFlow, type MonthlyFlow } from "@/components/dashboard/CashFlow";
@@ -18,6 +19,7 @@ import {
   toneFromDelta,
   trendFromDelta,
   type CategorySummary,
+  type PaymentSplitSummary,
 } from "@/lib/dashboard";
 import type { Transaction } from "@/lib/transactions";
 import { EmptyPeriod } from "@/components/shared/EmptyPeriod";
@@ -66,6 +68,7 @@ interface DashboardSummary {
   period: PeriodInfo;
   projected_expenses: string;
   is_projection: boolean;
+  payment_split: PaymentSplitSummary;
 }
 
 function LoadingState() {
@@ -77,9 +80,11 @@ function LoadingState() {
         <Skeleton className="lg:col-span-2 h-80 rounded-2xl" />
         <Skeleton className="h-80 rounded-2xl" />
       </section>
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Skeleton className="lg:col-span-2 h-72 rounded-2xl" />
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
       </section>
+      <Skeleton className="h-72 rounded-2xl" />
     </>
   );
 }
@@ -189,18 +194,20 @@ function Summary({ data }: { data: DashboardSummary }) {
         />
       </section>
 
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5">
-          <CategoryBars
-            categories={data.category_distribution}
-            totalExpenses={data.total_expenses}
-            periodLabel={periodLabel(data.period.key)}
-          />
-        </div>
-        <div className="lg:col-span-7">
-          <Transactions transactions={data.recent_transactions} />
-        </div>
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <PaymentSplit
+          split={data.payment_split}
+          totalExpenses={data.total_expenses}
+          periodKey={data.period.key}
+        />
+        <CategoryBars
+          categories={data.category_distribution}
+          totalExpenses={data.total_expenses}
+          periodLabel={periodLabel(data.period.key)}
+        />
       </section>
+
+      <Transactions transactions={data.recent_transactions} />
     </>
   );
 }
@@ -240,6 +247,7 @@ function DashboardBody({
     revenues: data.total_revenues,
     expenses: data.total_expenses,
     itemCount: data.recent_transactions.length,
+    creditLater: data.payment_split.credit_later,
   }) ? (
     <Summary data={data} />
   ) : (
