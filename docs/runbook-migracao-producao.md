@@ -1,5 +1,9 @@
 # Runbook: aplicar a migration de assinaturas no Neon (produção)
 
+> **`d9f3a6b1c842` aplicada em 23/12/2026** (duas tabelas de notificações,
+> `docs/pwa-notificacoes.md`), antes do deploy, com backup por branch do Neon e ensaio numa cópia.
+> `alembic heads` agora mostra `d9f3a6b1c842`.
+>
 > **`c4e8b2d7f135` aplicada em 22/12/2026** (`transactions.purchase_date`, `docs/credito.md`).
 > Mesmo roteiro, com duas diferenças: `alembic heads` mostra `c4e8b2d7f135`, `alembic current` deve
 > mostrar `a8d3f5c1b9e7`, e ela roda **antes** do deploy (o código publicado ignora a coluna).
