@@ -104,6 +104,32 @@ fatura do primeiro. Não conferida num aparelho.
 com a fatura real do Nubank (fora do repositório, banco local): lançada como débito e reimportada,
 as 32 compras passaram para crédito, e as 11 parcelas não mudaram.
 
+### CR-7: quanto saiu no crédito e no débito (decidido em 23/12/2026, antes da implementação)
+
+Desenho aprovado pelo usuário sobre protótipo. (A CR-6, listar a compra no mês dela, foi cancelada.)
+
+* **Lugar:** cartão "Crédito e débito" no Dashboard, ao lado de "Distribuição de gastos" (`lg:grid-cols-2`)
+  e antes dele no celular; "Últimas movimentações" passa a ocupar a largura toda. Relatórios só
+  redireciona. *Descartado:* pôr o cartão numa coluna de 5/12 com as categorias embaixo (sobrava um
+  vazio no desktop).
+* **Contrato:** `GET /dashboard/summary` ganha `payment_split`, tudo em `Decimal`, no período pedido:
+  `credit` = `credit_purchases` + `credit_installments`; `debit`; `credit_later`. Sem migration.
+  * `credit_installments`: saída com `installment_id`, mesmo que tenha `purchase_date`.
+  * `credit_purchases`: saída com `purchase_date` e sem `installment_id`.
+  * `debit`: o resto, isto é, `total_expenses − credit`. Inclui assinatura (lançada e projetada) e
+    despesa compartilhada. 🔴 **`credit + debit == total_expenses`, sempre.**
+  * `credit_later`: saída com `purchase_date` no período e `date` a partir do fim dele. **Não** entra
+    em `credit` nem em `total_expenses`.
+* **Parcela conta como crédito** (aprovado): sem isso, a maior parte da fatura sairia como débito.
+  Custo aceito: carnê ou boleto parcelado também entra como crédito.
+* **Assinatura conta como débito** (aprovado): o app não guarda como ela é paga.
+* **Estorno** no crédito é entrada e não abate o crédito, igual a `total_expenses`.
+* **Tela:** a regra vive no backend e o front não soma dinheiro. Percentual é apresentação: inteiro,
+  os dois fecham em 100, e um lado com valor nunca aparece como 0%. Subtotal zerado some. A frase
+  "Você comprou R$ X no crédito em dezembro. Esse valor entra nas próximas faturas." só aparece com
+  `credit_later` > 0; fora de um mês único, "neste período". Mês só com `credit_later` **não** cai no
+  estado vazio. Crédito em ardósia (`--primary`), débito em azul (`--chart-3`): o âmbar já é "Saídas".
+
 **Fora:** cadastro de cartão (fechamento, limite), tela de fatura com total e "paga", crédito em
 despesa compartilhada e em assinatura.
 
